@@ -172,6 +172,36 @@ test("loadStoredCurriculum falls back cleanly on missing, corrupt, or invalid cu
 
     store.set(GRADUATION_STORAGE_KEY, JSON.stringify({ schemaVersion: 1, belts: fallback.belts, categories: [], items: null }));
     assert.deepEqual(loadStoredCurriculum(fallback), fallback);
+
+    const baseItem = fallback.items[0];
+    const { archivedAt: _omittedArchivedAt, ...itemWithoutArchivedAt } = baseItem;
+    void _omittedArchivedAt;
+
+    const invalidItems = [
+      itemWithoutArchivedAt,
+      { ...baseItem, videoId: 123 },
+      { ...baseItem, videoTitle: 456 },
+      { ...baseItem, imageUrl: false },
+      { ...baseItem, imageAlt: {} },
+      { ...baseItem, archivedAt: 999 },
+      { ...baseItem, originalOrder: "0" },
+      { ...baseItem, categoryId: "" },
+      { ...baseItem, beltSlug: "" },
+      { ...baseItem, title: "" },
+    ];
+
+    for (const invalidItem of invalidItems) {
+      store.set(
+        GRADUATION_STORAGE_KEY,
+        JSON.stringify({
+          schemaVersion: 1,
+          belts: fallback.belts,
+          categories: fallback.categories,
+          items: [invalidItem],
+        }),
+      );
+      assert.deepEqual(loadStoredCurriculum(fallback), fallback);
+    }
   });
 });
 

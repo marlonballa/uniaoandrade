@@ -48,6 +48,14 @@ function isValidCategory(value: unknown): value is GraduationCategory {
   );
 }
 
+function isNullableString(value: unknown): value is string | null {
+  return value === null || typeof value === "string";
+}
+
+function isNullableFiniteNumber(value: unknown): value is number | null {
+  return value === null || (typeof value === "number" && Number.isFinite(value));
+}
+
 function isValidItem(value: unknown): value is GraduationItem {
   if (!isRecord(value)) {
     return false;
@@ -56,12 +64,21 @@ function isValidItem(value: unknown): value is GraduationItem {
     typeof value.id === "string" &&
     value.id.length > 0 &&
     typeof value.categoryId === "string" &&
+    value.categoryId.length > 0 &&
     typeof value.beltSlug === "string" &&
+    value.beltSlug.length > 0 &&
     typeof value.title === "string" &&
+    value.title.trim().length > 0 &&
     typeof value.subtitle === "string" &&
     typeof value.notes === "string" &&
+    isNullableString(value.videoId) &&
+    isNullableString(value.videoTitle) &&
+    isNullableString(value.imageUrl) &&
+    isNullableString(value.imageAlt) &&
     typeof value.order === "number" &&
-    Number.isFinite(value.order)
+    Number.isFinite(value.order) &&
+    isNullableString(value.archivedAt) &&
+    isNullableFiniteNumber(value.originalOrder)
   );
 }
 
