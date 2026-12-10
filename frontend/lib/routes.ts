@@ -84,6 +84,13 @@ export const ROUTES: SiteRoute[] = [
       "Conheça o Mestre Evandro Andrade (4º Dan) e a equipe de Kyosanim, Joildo, Gustavo, Nayara e Ritinha, que ensina Taekwondo na União Andrade, em Catanduva.",
   },
   {
+    href: "/graduacao",
+    label: "Graduação",
+    title: "Central de Graduação",
+    description:
+      "Conteúdo oficial e cumulativo dos exames de faixa da União Andrade em Catanduva, organizado por graduação e categoria técnica.",
+  },
+  {
     href: "/blog",
     label: "Blog",
     title: "Blog",
@@ -108,16 +115,17 @@ const P0_HREFS = [
   "/contato",
 ];
 
-// Nav principal: páginas P0 + acesso direto ao blog.
+// Nav principal: páginas P0 + Central de Graduação + acesso direto ao blog.
 export const NAV_LINKS = ROUTES.filter(
-  (r) => P0_HREFS.includes(r.href) || r.href === "/blog",
+  (r) => P0_HREFS.includes(r.href) || r.href === "/graduacao" || r.href === "/blog",
 );
 
-// Nav do rodapé: as páginas P0 + Artes Marciais (única página P1 com link no rodapé) + Blog.
+// Nav do rodapé: as páginas P0 + Artes Marciais (única página P1 com link no rodapé) + Graduação + Blog.
 export const FOOTER_LINKS = ROUTES.filter(
   (r) =>
     P0_HREFS.includes(r.href) ||
     r.href === "/artes-marciais-catanduva" ||
+    r.href === "/graduacao" ||
     r.href === "/blog" ||
     r.href === "/open-andrade",
 );

@@ -198,6 +198,11 @@ body {
   background: var(--belt-guide-belt-main);
 }
 
+.belt-guide-belt--compact {
+  width: 2.1rem;
+  height: 0.5rem;
+}
+
 .belt-guide-belt__main {
   min-width: 0;
   flex: 1 1 auto;
@@ -284,6 +289,13 @@ body {
   --belt-guide-belt-main: #bd2933;
   --belt-guide-belt-tip: #171717;
   --belt-guide-belt-wash: #f5efef;
+}
+
+.belt-guide-belt--black,
+.belt-guide-level--black {
+  --belt-guide-belt-main: #181a20;
+  --belt-guide-belt-tip: #c9a23f;
+  --belt-guide-belt-wash: #f2f2f4;
 }
 
 .belt-guide-note {
