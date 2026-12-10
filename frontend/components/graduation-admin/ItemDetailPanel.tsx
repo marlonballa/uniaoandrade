@@ -1,0 +1,621 @@
+"use client";
+
+import {
+  useCallback,
+  useMemo,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type FormEvent,
+} from "react";
+import { ImageLightboxModal, YouTubeEmbedModal } from "@/components/graduation/MediaModals";
+import { MAX_LOCAL_IMAGE_BYTES } from "@/lib/graduation/constants";
+import { extractYouTubeVideoId } from "@/lib/graduation/rules";
+import { validateLocalImageSize } from "@/lib/graduation/storage";
+import type {
+  BeltSlug,
+  GraduationBelt,
+  GraduationItem,
+} from "@/lib/graduation/types";
+
+export type ItemUpdatePatch = {
+  beltSlug?: BeltSlug;
+  title?: string;
+  subtitle?: string;
+  notes?: string;
+  videoId?: string | null;
+  videoTitle?: string | null;
+  imageUrl?: string | null;
+  imageAlt?: string | null;
+};
+
+type ItemDetailPanelProps = {
+  item: GraduationItem | null;
+  belts: readonly GraduationBelt[];
+  categoryName: string;
+  syncRevision?: number;
+  onSave: (itemId: string, patch: ItemUpdatePatch) => boolean;
+  onArchive: (itemId: string) => void;
+};
+
+const inputClass =
+  "min-h-10 w-full rounded-xl border border-line bg-white px-3 py-2 font-sans text-sm text-ink outline-none transition focus:border-navy-light focus:ring-2 focus:ring-navy-light/15";
+const buttonPrimary =
+  "inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-navy-deep px-4 py-2.5 font-sans text-sm font-semibold text-paper transition-colors hover:bg-navy-light disabled:cursor-not-allowed disabled:opacity-45";
+const buttonSecondary =
+  "inline-flex min-h-9 items-center justify-center gap-1.5 rounded-xl border border-line bg-white px-3 py-2 font-sans text-xs font-semibold text-ink transition-colors hover:border-navy-light hover:bg-surface";
+const buttonDangerOutline =
+  "inline-flex min-h-9 items-center justify-center gap-1.5 rounded-xl border border-red/30 bg-white px-3 py-2 font-sans text-xs font-semibold text-red-deep transition-colors hover:border-red hover:bg-red/5";
+
+function PlayIcon() {
+  return (
+    <svg
+      width="14"
+      height="14"
+      viewBox="0 0 24 24"
+      fill="currentColor"
+      aria-hidden="true"
+    >
+      <path d="M8 5.5v13l11-6.5-11-6.5Z" />
+    </svg>
+  );
+}
+
+function UploadIcon() {
+  return (
+    <svg
+      width="14"
+      height="14"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      aria-hidden="true"
+    >
+      <path d="M12 16V4m0 0-4 4m4-4 4 4" />
+      <path d="M4 17v2a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-2" />
+    </svg>
+  );
+}
+
+function isPreviewableImageSource(value: string): boolean {
+  const trimmed = value.trim();
+  return (
+    trimmed.startsWith("https://") ||
+    trimmed.startsWith("http://") ||
+    trimmed.startsWith("/") ||
+    trimmed.startsWith("data:image/")
+  );
+}
+
+type ItemDetailFormProps = {
+  item: GraduationItem;
+  belts: readonly GraduationBelt[];
+  categoryName: string;
+  onSave: (itemId: string, patch: ItemUpdatePatch) => boolean;
+  onArchive: (itemId: string) => void;
+};
+
+function ItemDetailForm({
+  item,
+  belts,
+  categoryName,
+  onSave,
+  onArchive,
+}: ItemDetailFormProps) {
+  const [title, setTitle] = useState(item.title);
+  const [subtitle, setSubtitle] = useState(item.subtitle);
+  const [beltSlug, setBeltSlug] = useState<BeltSlug>(item.beltSlug);
+  const [notes, setNotes] = useState(item.notes);
+  const [videoInput, setVideoInput] = useState(item.videoId ?? "");
+  const [videoTitle, setVideoTitle] = useState(item.videoTitle ?? "");
+  const [imageUrl, setImageUrl] = useState(item.imageUrl ?? "");
+  const [imageAlt, setImageAlt] = useState(item.imageAlt ?? "");
+  const [imageError, setImageError] = useState("");
+  const [videoPreviewOpen, setVideoPreviewOpen] = useState(false);
+  const [imagePreviewOpen, setImagePreviewOpen] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const sortedBelts = useMemo(
+    () => [...belts].sort((left, right) => left.order - right.order),
+    [belts],
+  );
+
+  const trimmedVideoInput = videoInput.trim();
+  const parsedVideoId = useMemo(
+    () => (trimmedVideoInput ? extractYouTubeVideoId(trimmedVideoInput) : null),
+    [trimmedVideoInput],
+  );
+  const videoValidationError =
+    trimmedVideoInput.length > 0 && parsedVideoId === null
+      ? "Link ou código do YouTube inválido. Cole um endereço válido do YouTube ou o código de 11 caracteres."
+      : "";
+
+  const isLocalDataImage = imageUrl.startsWith("data:image/");
+  const canPreviewImage = isPreviewableImageSource(imageUrl);
+  const maxImageKb = Math.round(MAX_LOCAL_IMAGE_BYTES / 1024);
+
+  const normalizedDraftVideoId = parsedVideoId;
+  const normalizedDraftVideoTitle =
+    normalizedDraftVideoId && videoTitle.trim() ? videoTitle.trim() : null;
+  const normalizedDraftImageUrl = imageUrl.trim() || null;
+  const normalizedDraftImageAlt =
+    normalizedDraftImageUrl && imageAlt.trim() ? imageAlt.trim() : null;
+
+  const isDirty =
+    title.trim() !== item.title ||
+    subtitle.trim() !== item.subtitle ||
+    beltSlug !== item.beltSlug ||
+    notes.trim() !== item.notes ||
+    (trimmedVideoInput.length > 0 && parsedVideoId === null) ||
+    normalizedDraftVideoId !== item.videoId ||
+    normalizedDraftVideoTitle !== item.videoTitle ||
+    normalizedDraftImageUrl !== item.imageUrl ||
+    normalizedDraftImageAlt !== item.imageAlt;
+
+  const handleCloseVideoModal = useCallback(() => {
+    setVideoPreviewOpen(false);
+  }, []);
+
+  const handleCloseImageModal = useCallback(() => {
+    setImagePreviewOpen(false);
+  }, []);
+
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!title.trim() || videoValidationError) {
+      return;
+    }
+
+    const ok = onSave(item.id, {
+      title: title.trim(),
+      subtitle: subtitle.trim(),
+      beltSlug,
+      notes: notes.trim(),
+      videoId: normalizedDraftVideoId,
+      videoTitle: normalizedDraftVideoTitle,
+      imageUrl: normalizedDraftImageUrl,
+      imageAlt: normalizedDraftImageAlt,
+    });
+
+    if (ok) {
+      setTitle(title.trim());
+      setSubtitle(subtitle.trim());
+      setNotes(notes.trim());
+      setVideoInput(normalizedDraftVideoId ?? "");
+      setVideoTitle(normalizedDraftVideoTitle ?? "");
+      setImageUrl(normalizedDraftImageUrl ?? "");
+      setImageAlt(normalizedDraftImageAlt ?? "");
+      setImageError("");
+    }
+  }
+
+  function handleRemoveVideo() {
+    setVideoInput("");
+    setVideoTitle("");
+    setVideoPreviewOpen(false);
+    if (item.videoId !== null || item.videoTitle !== null) {
+      onSave(item.id, { videoId: null, videoTitle: null });
+    }
+  }
+
+  function handleRemoveImage() {
+    setImageUrl("");
+    setImageAlt("");
+    setImageError("");
+    setImagePreviewOpen(false);
+    if (fileInputRef.current) {
+      fileInputRef.current.value = "";
+    }
+    if (item.imageUrl !== null || item.imageAlt !== null) {
+      onSave(item.id, { imageUrl: null, imageAlt: null });
+    }
+  }
+
+  function handleImageFileChange(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    if (!file) {
+      return;
+    }
+
+    if (!file.type.startsWith("image/")) {
+      setImageError("Selecione um arquivo de imagem válido (JPG, PNG ou WebP).");
+      event.target.value = "";
+      return;
+    }
+
+    const sizeCheck = validateLocalImageSize(file.size);
+    if (!sizeCheck.ok) {
+      setImageError(sizeCheck.error);
+      event.target.value = "";
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string") {
+        setImageUrl(reader.result);
+        setImageError("");
+        if (!imageAlt.trim()) {
+          setImageAlt(title.trim() || item.title);
+        }
+      } else {
+        setImageError("Não foi possível ler a imagem selecionada.");
+      }
+    };
+    reader.onerror = () => {
+      setImageError("Não foi possível ler a imagem selecionada.");
+    };
+    reader.readAsDataURL(file);
+  }
+
+  const videoModalTitle = videoTitle.trim() || title.trim() || item.title;
+  const imageModalAlt = imageAlt.trim() || title.trim() || item.title;
+
+  return (
+    <aside className="rounded-2xl border border-line bg-white p-5 shadow-sm">
+      <div className="flex flex-wrap items-start justify-between gap-2 border-b border-line pb-4">
+        <div className="min-w-0">
+          <p className="font-sans text-[11px] font-semibold uppercase tracking-[0.16em] text-red">
+            Detalhes do movimento
+          </p>
+          <h3 className="mt-1 truncate font-display text-base text-ink">
+            {categoryName}
+          </h3>
+        </div>
+        <span
+          className={`shrink-0 rounded-full px-2.5 py-1 font-sans text-[11px] font-semibold ${
+            isDirty
+              ? "bg-amber-100 text-amber-900"
+              : "bg-surface text-muted ring-1 ring-line"
+          }`}
+        >
+          {isDirty ? "Alterações não salvas" : "Salvo"}
+        </span>
+      </div>
+
+      <form onSubmit={handleSubmit} className="mt-4 space-y-4">
+        <div>
+          <label
+            htmlFor="item-detail-title"
+            className="block font-sans text-xs font-semibold text-ink"
+          >
+            Nome ou título (obrigatório)
+          </label>
+          <input
+            id="item-detail-title"
+            type="text"
+            required
+            value={title}
+            onChange={(event) => setTitle(event.target.value)}
+            placeholder="Ex.: Ap Kubi Are Maki"
+            className={`${inputClass} mt-1.5`}
+          />
+          {!title.trim() ? (
+            <p className="mt-1 font-sans text-xs text-red-deep">
+              Informe o título do movimento ou tópico.
+            </p>
+          ) : null}
+        </div>
+
+        <div>
+          <label
+            htmlFor="item-detail-subtitle"
+            className="block font-sans text-xs font-semibold text-ink"
+          >
+            Tradução ou resumo curto (opcional)
+          </label>
+          <input
+            id="item-detail-subtitle"
+            type="text"
+            value={subtitle}
+            onChange={(event) => setSubtitle(event.target.value)}
+            placeholder="Ex.: Base avançada com defesa baixa"
+            className={`${inputClass} mt-1.5`}
+          />
+        </div>
+
+        <div>
+          <label
+            htmlFor="item-detail-belt"
+            className="block font-sans text-xs font-semibold text-ink"
+          >
+            Graduação de entrada
+          </label>
+          <select
+            id="item-detail-belt"
+            value={beltSlug}
+            onChange={(event) => setBeltSlug(event.target.value)}
+            className={`${inputClass} mt-1.5`}
+          >
+            {sortedBelts.map((belt) => (
+              <option key={belt.slug} value={belt.slug}>
+                {belt.name} ({belt.grade})
+              </option>
+            ))}
+          </select>
+          <p className="mt-1 font-sans text-[11px] text-muted">
+            Alterar a faixa move o movimento para a graduação escolhida ao salvar.
+          </p>
+        </div>
+
+        <div>
+          <label
+            htmlFor="item-detail-notes"
+            className="block font-sans text-xs font-semibold text-ink"
+          >
+            Explicação ou observações (opcional)
+          </label>
+          <textarea
+            id="item-detail-notes"
+            rows={3}
+            value={notes}
+            onChange={(event) => setNotes(event.target.value)}
+            placeholder="Pontos de postura, respiração ou lembretes para o exame"
+            className={`${inputClass} mt-1.5 resize-y leading-relaxed`}
+          />
+        </div>
+
+        <fieldset className="space-y-3 rounded-2xl border border-line bg-surface/65 p-3.5">
+          <legend className="px-1 font-sans text-xs font-semibold text-ink">
+            Vídeo do YouTube (1 para 1)
+          </legend>
+
+          <div>
+            <label
+              htmlFor="item-detail-video"
+              className="block font-sans text-[11px] font-semibold text-muted"
+            >
+              Link do YouTube ou código de 11 caracteres
+            </label>
+            <input
+              id="item-detail-video"
+              type="text"
+              value={videoInput}
+              onChange={(event) => setVideoInput(event.target.value)}
+              placeholder="https://www.youtube.com/watch?v=..."
+              className={`${inputClass} mt-1`}
+            />
+            {videoValidationError ? (
+              <p role="alert" className="mt-1 font-sans text-xs text-red-deep">
+                {videoValidationError}
+              </p>
+            ) : null}
+          </div>
+
+          <div>
+            <label
+              htmlFor="item-detail-video-title"
+              className="block font-sans text-[11px] font-semibold text-muted"
+            >
+              Título do vídeo (opcional)
+            </label>
+            <input
+              id="item-detail-video-title"
+              type="text"
+              value={videoTitle}
+              onChange={(event) => setVideoTitle(event.target.value)}
+              placeholder="Ex.: Execução completa com contagem"
+              className={`${inputClass} mt-1`}
+            />
+          </div>
+
+          {parsedVideoId ? (
+            <div className="space-y-2.5 rounded-xl border border-line bg-white p-2.5">
+              <div className="overflow-hidden rounded-lg border border-line bg-navy-deep">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={`https://img.youtube.com/vi/${encodeURIComponent(parsedVideoId)}/hqdefault.jpg`}
+                  alt={`Prévia do vídeo: ${videoModalTitle}`}
+                  className="aspect-video w-full object-cover"
+                />
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setVideoPreviewOpen(true)}
+                  className={buttonSecondary}
+                >
+                  <PlayIcon />
+                  <span>Assistir prévia</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleRemoveVideo}
+                  className={buttonDangerOutline}
+                >
+                  Remover vídeo
+                </button>
+              </div>
+            </div>
+          ) : null}
+        </fieldset>
+
+        <fieldset className="space-y-3 rounded-2xl border border-line bg-surface/65 p-3.5">
+          <legend className="px-1 font-sans text-xs font-semibold text-ink">
+            Imagem de referência (opcional)
+          </legend>
+
+          <div>
+            <label
+              htmlFor="item-detail-image-url"
+              className="block font-sans text-[11px] font-semibold text-muted"
+            >
+              Endereço da imagem (https://...)
+            </label>
+            {isLocalDataImage ? (
+              <div className="mt-1 flex items-center justify-between gap-2 rounded-xl border border-line bg-white px-3 py-2 font-sans text-xs text-ink">
+                <span className="truncate">Imagem local carregada para prévia</span>
+                <button
+                  type="button"
+                  onClick={() => setImageUrl("")}
+                  className="shrink-0 font-semibold text-navy-light underline underline-offset-2 hover:text-navy-deep"
+                >
+                  Trocar por URL
+                </button>
+              </div>
+            ) : (
+              <input
+                id="item-detail-image-url"
+                type="text"
+                inputMode="url"
+                value={imageUrl}
+                onChange={(event) => {
+                  setImageUrl(event.target.value);
+                  setImageError("");
+                }}
+                placeholder="https://exemplo.com/imagem-postura.jpg"
+                className={`${inputClass} mt-1`}
+              />
+            )}
+          </div>
+
+          <div>
+            <input
+              ref={fileInputRef}
+              id="item-detail-image-file"
+              type="file"
+              accept="image/*"
+              onChange={handleImageFileChange}
+              className="sr-only"
+            />
+            <label
+              htmlFor="item-detail-image-file"
+              className="inline-flex min-h-9 cursor-pointer items-center gap-2 rounded-xl border border-dashed border-navy-light/50 bg-white px-3.5 py-2 font-sans text-xs font-semibold text-navy-deep transition hover:border-navy-deep hover:bg-surface"
+            >
+              <UploadIcon />
+              <span>Enviar arquivo local (até {maxImageKb} KB)</span>
+            </label>
+            {imageError ? (
+              <p role="alert" className="mt-1.5 font-sans text-xs text-red-deep">
+                {imageError}
+              </p>
+            ) : null}
+          </div>
+
+          <div>
+            <label
+              htmlFor="item-detail-image-alt"
+              className="block font-sans text-[11px] font-semibold text-muted"
+            >
+              Descrição da imagem
+            </label>
+            <input
+              id="item-detail-image-alt"
+              type="text"
+              value={imageAlt}
+              onChange={(event) => setImageAlt(event.target.value)}
+              placeholder="Descreva a postura ou detalhe mostrado"
+              className={`${inputClass} mt-1`}
+            />
+          </div>
+
+          {canPreviewImage ? (
+            <div className="space-y-2 rounded-xl border border-line bg-white p-2.5">
+              <button
+                type="button"
+                onClick={() => setImagePreviewOpen(true)}
+                className="group block w-full overflow-hidden rounded-lg border border-line bg-surface text-left"
+                aria-label="Ampliar imagem de referência"
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={imageUrl.trim()}
+                  alt={imageModalAlt}
+                  className="max-h-40 w-full object-contain transition group-hover:scale-[1.01]"
+                />
+              </button>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={() => setImagePreviewOpen(true)}
+                  className={buttonSecondary}
+                >
+                  Ampliar imagem
+                </button>
+                <button
+                  type="button"
+                  onClick={handleRemoveImage}
+                  className={buttonDangerOutline}
+                >
+                  Remover imagem
+                </button>
+              </div>
+            </div>
+          ) : null}
+        </fieldset>
+
+        <button
+          type="submit"
+          disabled={!isDirty || !title.trim() || Boolean(videoValidationError)}
+          className={buttonPrimary}
+        >
+          Salvar alterações do item
+        </button>
+      </form>
+
+      <div className="mt-5 border-t border-line pt-4">
+        <p className="font-sans text-xs leading-relaxed text-muted">
+          Arquivar remove o movimento do exame ativo e o guarda na aba Arquivo para
+          restauração futura.
+        </p>
+        <button
+          type="button"
+          onClick={() => onArchive(item.id)}
+          className={`${buttonDangerOutline} mt-2.5 w-full`}
+        >
+          Arquivar movimento
+        </button>
+      </div>
+
+      {videoPreviewOpen && parsedVideoId ? (
+        <YouTubeEmbedModal
+          videoId={parsedVideoId}
+          title={videoModalTitle}
+          onClose={handleCloseVideoModal}
+        />
+      ) : null}
+
+      {imagePreviewOpen && canPreviewImage ? (
+        <ImageLightboxModal
+          src={imageUrl.trim()}
+          alt={imageModalAlt}
+          onClose={handleCloseImageModal}
+        />
+      ) : null}
+    </aside>
+  );
+}
+
+export default function ItemDetailPanel({
+  item,
+  belts,
+  categoryName,
+  syncRevision = 0,
+  onSave,
+  onArchive,
+}: ItemDetailPanelProps) {
+  if (!item) {
+    return (
+      <aside className="rounded-2xl border border-line bg-white p-6 shadow-sm">
+        <p className="font-sans text-[11px] font-semibold uppercase tracking-[0.16em] text-red">
+          Detalhes do movimento
+        </p>
+        <p className="mt-3 font-sans text-sm leading-relaxed text-muted">
+          Selecione um movimento na lista ou crie um novo para editar os detalhes.
+        </p>
+      </aside>
+    );
+  }
+
+  return (
+    <ItemDetailForm
+      key={`${item.id}-${syncRevision}`}
+      item={item}
+      belts={belts}
+      categoryName={categoryName}
+      onSave={onSave}
+      onArchive={onArchive}
+    />
+  );
+}
