@@ -9,6 +9,12 @@ import {
   type FormEvent,
 } from "react";
 import type { GraduationCategory, GraduationCurriculum } from "@/lib/graduation/types";
+import CategoryRuleLegend from "@/components/graduation/CategoryRuleLegend";
+import {
+  getCategoryRuleTheme,
+  resolveCategoryRowCumulative,
+} from "@/lib/graduation/category-theme";
+import CategoryRulePicker from "./CategoryRulePicker";
 
 type CategoryManagerTabProps = {
   curriculum: GraduationCurriculum;
@@ -261,7 +267,9 @@ export default function CategoryManagerTab({
 
   return (
     <div className="space-y-6">
-      <section className="rounded-2xl border border-line bg-white p-5 shadow-sm sm:p-6">
+      <section
+        className={`${getCategoryRuleTheme(newCumulative).softCardClass} rounded-2xl border-2 p-5 shadow-sm transition-colors sm:p-6`}
+      >
         <div className="max-w-2xl">
           <p className="font-sans text-[11px] font-semibold uppercase tracking-[0.16em] text-red">
             Nova categoria
@@ -275,68 +283,64 @@ export default function CategoryManagerTab({
           </p>
         </div>
 
-        <form onSubmit={(event) => void handleCreateSubmit(event)} className="mt-5 grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_auto] lg:items-end">
-          <div>
-            <label
-              htmlFor="new-category-name"
-              className="block font-sans text-xs font-semibold text-ink"
-            >
-              Nome da categoria
-            </label>
-            <input
-              id="new-category-name"
-              type="text"
-              required
-              disabled={disabled}
-              value={newName}
-              onChange={(event) => setNewName(event.target.value)}
-              placeholder="Ex.: Quebramento, Defesa Pessoal"
-              className={`${inputClass} mt-1.5`}
-            />
-          </div>
-
-          <div>
-            <label
-              htmlFor="new-category-description"
-              className="block font-sans text-xs font-semibold text-ink"
-            >
-              Descrição curta (opcional)
-            </label>
-            <input
-              id="new-category-description"
-              type="text"
-              disabled={disabled}
-              value={newDescription}
-              onChange={(event) => setNewDescription(event.target.value)}
-              placeholder="Orientação breve exibida junto ao título da categoria"
-              className={`${inputClass} mt-1.5`}
-            />
-          </div>
-
-          <div className="flex flex-wrap items-center gap-4 lg:col-span-3 lg:justify-between">
-            <div className="flex flex-wrap items-center gap-5">
-              <label className="inline-flex min-h-11 cursor-pointer items-center gap-2.5 font-sans text-sm font-medium text-ink">
-                <input
-                  type="checkbox"
-                  disabled={disabled}
-                  checked={newVisible}
-                  onChange={(event) => setNewVisible(event.target.checked)}
-                  className="h-4 w-4 rounded border-line accent-navy-deep disabled:cursor-not-allowed disabled:opacity-50"
-                />
-                <span>Visível no público</span>
+        <form onSubmit={(event) => void handleCreateSubmit(event)} className="mt-5 space-y-5">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <label
+                htmlFor="new-category-name"
+                className="block font-sans text-xs font-semibold text-ink"
+              >
+                Nome da categoria
               </label>
-
-              <label className="inline-flex min-h-11 cursor-pointer items-center gap-2.5 font-sans text-sm font-medium text-ink">
-                <input
-                  type="checkbox"
-                  disabled={disabled}
-                  checked={newCumulative}
-                  onChange={(event) => setNewCumulative(event.target.checked)}
-                  className="h-4 w-4 rounded border-line accent-navy-deep disabled:cursor-not-allowed disabled:opacity-50"
-                />
-                <span>Cumulativa entre faixas</span>
-              </label>
+              <input
+                id="new-category-name"
+                type="text"
+                required
+                disabled={disabled}
+                value={newName}
+                onChange={(event) => setNewName(event.target.value)}
+                placeholder="Ex.: Quebramento, Defesa Pessoal"
+                className={`${inputClass} mt-1.5`}
+              />
             </div>
+
+            <div>
+              <label
+                htmlFor="new-category-description"
+                className="block font-sans text-xs font-semibold text-ink"
+              >
+                Descrição curta (opcional)
+              </label>
+              <input
+                id="new-category-description"
+                type="text"
+                disabled={disabled}
+                value={newDescription}
+                onChange={(event) => setNewDescription(event.target.value)}
+                placeholder="Orientação breve exibida junto ao título da categoria"
+                className={`${inputClass} mt-1.5`}
+              />
+            </div>
+          </div>
+
+          <CategoryRulePicker
+            idPrefix="create-category"
+            value={newCumulative}
+            onChange={setNewCumulative}
+            disabled={disabled}
+          />
+
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <label className="inline-flex min-h-11 cursor-pointer items-center gap-2.5 font-sans text-sm font-medium text-ink">
+              <input
+                type="checkbox"
+                disabled={disabled}
+                checked={newVisible}
+                onChange={(event) => setNewVisible(event.target.checked)}
+                className="h-4 w-4 rounded border-line accent-navy-deep disabled:cursor-not-allowed disabled:opacity-50"
+              />
+              <span>Visível no público</span>
+            </label>
 
             <button
               type="submit"
@@ -346,11 +350,6 @@ export default function CategoryManagerTab({
               Criar categoria
             </button>
           </div>
-          <p className="font-sans text-xs leading-relaxed text-muted lg:col-span-3">
-            Quando <strong>Cumulativa entre faixas</strong> está desmarcada, o aluno vê
-            apenas os itens cadastrados na faixa selecionada (ideal para categorias como
-            Físico).
-          </p>
         </form>
       </section>
 
@@ -368,6 +367,7 @@ export default function CategoryManagerTab({
             Arraste pelo marcador à esquerda ou use os botões de seta para reordenar.
           </p>
         </div>
+        <CategoryRuleLegend className="mt-3" />
 
         {sortedCategories.length === 0 ? (
           <p className="py-10 text-center font-sans text-sm text-muted">
@@ -383,6 +383,13 @@ export default function CategoryManagerTab({
               const isEditing = editingId === category.id;
               const isDragged = draggedId === category.id;
               const isDropTarget = dragOverId === category.id && draggedId !== category.id;
+              const effectiveRowCumulative = resolveCategoryRowCumulative({
+                categoryId: category.id,
+                categoryCumulative: category.cumulative,
+                editingId,
+                editCumulative,
+              });
+              const rowTheme = getCategoryRuleTheme(effectiveRowCumulative);
 
               return (
                 <li
@@ -393,10 +400,8 @@ export default function CategoryManagerTab({
                   onDragLeave={(event) => handleDragLeave(event, category.id)}
                   onDrop={(event) => handleDrop(event, category.id, index)}
                   onDragEnd={handleDragEnd}
-                  className={`rounded-2xl border p-4 transition ${
-                    isDropTarget
-                      ? "border-navy-light bg-surface ring-2 ring-navy-light/20"
-                      : "border-line bg-white hover:border-navy-light/45"
+                  className={`${rowTheme.cardClass} rounded-2xl border-2 p-4 transition ${
+                    isDropTarget ? "ring-2 ring-navy-light/30" : ""
                   } ${isDragged ? "opacity-55" : ""}`}
                 >
                   {isEditing ? (
@@ -440,16 +445,12 @@ export default function CategoryManagerTab({
                         </div>
                       </div>
 
-                      <label className="inline-flex min-h-10 cursor-pointer items-center gap-2.5 font-sans text-sm font-medium text-ink">
-                        <input
-                          type="checkbox"
-                          disabled={disabled}
-                          checked={editCumulative}
-                          onChange={(event) => setEditCumulative(event.target.checked)}
-                          className="h-4 w-4 rounded border-line accent-navy-deep disabled:cursor-not-allowed disabled:opacity-50"
-                        />
-                        <span>Cumulativa entre faixas (soma faixas anteriores no exame)</span>
-                      </label>
+                      <CategoryRulePicker
+                        idPrefix={`edit-category-${category.id}`}
+                        value={editCumulative}
+                        onChange={setEditCumulative}
+                        disabled={disabled}
+                      />
 
                       <div className="flex flex-wrap items-center gap-2">
                         <button
@@ -480,53 +481,29 @@ export default function CategoryManagerTab({
                           <GripIcon />
                         </span>
 
-                        <span className="mt-1 inline-flex h-6 min-w-8 shrink-0 items-center justify-center rounded-md bg-surface px-1.5 font-sans text-xs font-semibold tabular-nums text-navy-deep">
+                        <span className={`mt-1 inline-flex h-6 min-w-8 shrink-0 items-center justify-center rounded-md px-1.5 font-sans text-xs font-semibold tabular-nums ${rowTheme.positionBadgeClass}`}>
                           {formatPosition(index)}
                         </span>
 
                         <div className="min-w-0">
-                          <label className="inline-flex min-h-10 cursor-pointer items-center gap-2.5 font-sans text-sm font-medium text-ink">
-                        <input
-                          type="checkbox"
-                          disabled={disabled}
-                          checked={editCumulative}
-                          onChange={(event) => setEditCumulative(event.target.checked)}
-                          className="h-4 w-4 rounded border-line accent-navy-deep disabled:cursor-not-allowed disabled:opacity-50"
-                        />
-                        <span>Cumulativa entre faixas (soma faixas anteriores no exame)</span>
-                      </label>
-
-                      <div className="flex flex-wrap items-center gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
                             <h3 className="font-sans text-sm font-semibold text-ink sm:text-base">
                               {category.name}
                             </h3>
-                            <span
-                              className={`inline-flex items-center rounded-full px-2.5 py-0.5 font-sans text-[11px] font-semibold ${
-                                category.visible
-                                  ? "bg-navy-deep/10 text-navy-deep"
-                                  : "bg-surface text-muted ring-1 ring-line"
-                              }`}
-                            >
-                              {category.visible ? "Visível" : "Oculta"}
-                            </span>
-                            <span
-                              className={`inline-flex items-center rounded-full px-2.5 py-0.5 font-sans text-[11px] font-semibold ${
-                                category.cumulative
-                                  ? "bg-surface text-navy-light ring-1 ring-line"
-                                  : "bg-red/10 text-red-deep ring-1 ring-red/20"
-                              }`}
-                            >
-                              {category.cumulative ? "Cumulativa" : "Apenas da faixa"}
-                            </span>
+                            {!category.visible ? (
+                              <span className="inline-flex items-center rounded-full bg-white/80 px-2.5 py-0.5 font-sans text-[11px] font-semibold text-muted ring-1 ring-line">
+                                Oculta
+                              </span>
+                            ) : null}
                           </div>
 
                           {category.description ? (
-                            <p className="mt-1 font-sans text-xs leading-relaxed text-muted">
+                            <p className={`mt-1 font-sans text-xs leading-relaxed ${rowTheme.subtextClass}`}>
                               {category.description}
                             </p>
                           ) : null}
 
-                          <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 font-sans text-xs text-muted">
+                          <div className={`mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 font-sans text-xs ${rowTheme.subtextClass}`}>
                             <span>
                               {formatItemLabel(counts.active, "item ativo", "itens ativos")}
                             </span>
@@ -579,19 +556,6 @@ export default function CategoryManagerTab({
                           className={buttonSecondary}
                         >
                           Editar
-                        </button>
-
-                        <button
-                          type="button"
-                          disabled={disabled}
-                          onClick={() =>
-                            void onUpdateCategory(category.id, {
-                              cumulative: !category.cumulative,
-                            })
-                          }
-                          className={buttonSecondary}
-                        >
-                          {category.cumulative ? "Tornar apenas da faixa" : "Tornar cumulativa"}
                         </button>
 
                         <button

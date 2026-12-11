@@ -12,6 +12,11 @@ import {
 } from "react";
 import Logo from "@/components/Logo";
 import { BeltBadge } from "@/components/graduation/BeltBadge";
+import { CategoryRuleLegend } from "@/components/graduation/CategoryRuleLegend";
+import {
+  getCategoryRuleTheme,
+  getEditorEmptyStateCopy,
+} from "@/lib/graduation/category-theme";
 import type { GraduationAdminAction } from "@/lib/graduation/actions";
 import {
   GraduationApiError,
@@ -370,6 +375,8 @@ export default function GraduationAdminClient({
       )
       .sort((left, right) => left.order - right.order);
   }, [curriculum.items, effectiveCategory, effectiveBelt]);
+
+  const emptyCopy = getEditorEmptyStateCopy(effectiveCategory?.cumulative ?? true);
 
   const effectiveSelectedItem = useMemo(() => {
     if (bucketItems.length === 0) {
@@ -1299,28 +1306,30 @@ export default function GraduationAdminClient({
                     </button>
                   </div>
 
+                  <div
+                    className={
+                      effectiveCategory
+                        ? `${getCategoryRuleTheme(effectiveCategory.cumulative).softCardClass} mt-2 rounded-xl border p-3 transition-colors`
+                        : "mt-2"
+                    }
+                  >
                   <select
                     id="editor-category-select"
                     value={effectiveCategory?.id ?? ""}
                     onChange={(event) => handleSelectCategory(event.target.value)}
                     disabled={sortedCategories.length === 0}
-                    className={`${inputClass} mt-2`}
+                    className={inputClass}
                   >
                     {sortedCategories.map((category, index) => (
                       <option key={category.id} value={category.id}>
                         {formatPosition(index)} {category.name}
-                        {category.cumulative ? "" : " (apenas da faixa)"}
                         {category.visible ? "" : " (oculta)"}
                       </option>
                     ))}
                   </select>
+                  </div>
 
-                  {effectiveCategory && !effectiveCategory.cumulative ? (
-                    <p className="mt-2 rounded-xl border border-red/20 bg-red/5 px-3 py-2 font-sans text-[11px] leading-relaxed text-red-deep">
-                      Categoria apenas da faixa atual (não cumulativa). No exame, o aluno vê
-                      somente os itens cadastrados na própria faixa.
-                    </p>
-                  ) : null}
+                  <CategoryRuleLegend compact className="mt-3" />
                 </div>
 
                 <div className="mt-5 border-t border-line pt-4">
@@ -1397,7 +1406,13 @@ export default function GraduationAdminClient({
               </section>
 
               <section className="min-w-0 rounded-2xl border border-line bg-white p-5 shadow-sm">
-                <div className="flex flex-wrap items-start justify-between gap-3 border-b border-line pb-4">
+                <div
+                  className={`flex flex-wrap items-start justify-between gap-3 ${
+                    effectiveCategory
+                      ? `${getCategoryRuleTheme(effectiveCategory.cumulative).cardClass} rounded-2xl border-2 p-4 transition-colors`
+                      : "rounded-2xl border border-line bg-surface p-4"
+                  }`}
+                >
                   <div className="min-w-0">
                     <p className="font-sans text-[11px] font-semibold uppercase tracking-[0.16em] text-red">
                       {effectiveCategory?.name ?? "Sem categoria"}
@@ -1454,12 +1469,10 @@ export default function GraduationAdminClient({
                   {bucketItems.length === 0 ? (
                     <div className="rounded-2xl border border-dashed border-line bg-surface/45 px-5 py-10 text-center">
                       <p className="font-sans text-sm font-medium text-ink">
-                        Nenhum movimento novo cadastrado nesta faixa e categoria.
+                        {emptyCopy.title}
                       </p>
                       <p className="mt-1 font-sans text-xs leading-relaxed text-muted">
-                        Use o campo acima para cadastrar o primeiro item. Movimentos de
-                        faixas anteriores continuam incluídos automaticamente no exame
-                        cumulativo.
+                        {emptyCopy.description}
                       </p>
                     </div>
                   ) : (
