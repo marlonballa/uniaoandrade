@@ -881,12 +881,37 @@ test("top-level helpers handle unconfigured DATABASE_URL, configured DB reads, a
     assert.equal(dbPublic.persistenceMode, "database");
     assert.equal(dbPublic.curriculum.items.length, 161);
 
-    // 3. Configured DATABASE_URL with transient DB error -> public falls back to local instead of throwing
+    // 3. Configured DATABASE_URL with transient DB error -> public keeps "database" mode (never drops to "local")
     console.error = () => {};
     mock.state.nextReadError = new Error("Connection terminated unexpectedly");
     const fallbackPublic = await getPublicGraduationCurriculum();
-    assert.equal(fallbackPublic.persistenceMode, "local");
+    assert.equal(fallbackPublic.persistenceMode, "database");
     assert.equal(fallbackPublic.curriculum.belts.length, 9);
+  } finally {
+    console.error = originalConsoleError;
+    if (originalDatabaseUrl === undefined) {
+      delete process.env.DATABASE_URL;
+    } else {
+      process.env.DATABASE_URL = originalDatabaseUrl;
+    }
+  }
+});
+
+test("getPublicGraduationCurriculum keeps persistenceMode database on transient DB error when DATABASE_URL is configured", async () => {
+  const originalDatabaseUrl = process.env.DATABASE_URL;
+  const originalConsoleError = console.error;
+
+  try {
+    const mock = createInMemoryNeonMock({ hasLegacyTable: false });
+    activeStubSqlFactory = () => mock.sql;
+    process.env.DATABASE_URL = "postgres://user:pass@example.neon.tech/testdb-transient";
+    console.error = () => {};
+
+    mock.state.nextReadError = new Error("ETIMEDOUT");
+    const result = await getPublicGraduationCurriculum();
+    assert.equal(result.persistenceMode, "database");
+    assert.equal(result.curriculum.belts.length, 9);
+    assert.equal(result.curriculum.categories.length, 17);
   } finally {
     console.error = originalConsoleError;
     if (originalDatabaseUrl === undefined) {

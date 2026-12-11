@@ -930,12 +930,12 @@ export async function getPublicGraduationCurriculum(): Promise<{
     };
   } catch (error) {
     console.error(
-      "[graduation-db] Falha ao carregar currículo público do banco; exibindo dados locais iniciais.",
+      "[graduation-db] Falha ao carregar currículo público do banco; exibindo currículo inicial em modo database.",
       error,
     );
     return {
       curriculum: buildInitialGraduationCurriculum(),
-      persistenceMode: "local",
+      persistenceMode: "database",
     };
   }
 }

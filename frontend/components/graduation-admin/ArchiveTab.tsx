@@ -12,14 +12,15 @@ import type {
 
 type ArchiveTabProps = {
   curriculum: GraduationCurriculum;
+  disabled?: boolean;
   onRestoreItem: (itemId: string) => void;
   onPermanentlyDeleteItem: (itemId: string) => void;
 };
 
 const buttonSecondary =
-  "inline-flex min-h-9 items-center justify-center gap-1.5 rounded-xl border border-line bg-white px-3.5 py-2 font-sans text-xs font-semibold text-ink transition-colors hover:border-navy-light hover:bg-surface";
+  "inline-flex min-h-9 items-center justify-center gap-1.5 rounded-xl border border-line bg-white px-3.5 py-2 font-sans text-xs font-semibold text-ink transition-colors hover:border-navy-light hover:bg-surface disabled:cursor-not-allowed disabled:opacity-45";
 const buttonDangerOutline =
-  "inline-flex min-h-9 items-center justify-center gap-1.5 rounded-xl border border-red/30 bg-white px-3.5 py-2 font-sans text-xs font-semibold text-red-deep transition-colors hover:border-red hover:bg-red/5";
+  "inline-flex min-h-9 items-center justify-center gap-1.5 rounded-xl border border-red/30 bg-white px-3.5 py-2 font-sans text-xs font-semibold text-red-deep transition-colors hover:border-red hover:bg-red/5 disabled:cursor-not-allowed disabled:opacity-45";
 
 function formatArchivedDate(value: string): string {
   const parsed = new Date(value);
@@ -35,6 +36,7 @@ function formatArchivedDate(value: string): string {
 
 export default function ArchiveTab({
   curriculum,
+  disabled = false,
   onRestoreItem,
   onPermanentlyDeleteItem,
 }: ArchiveTabProps) {
@@ -153,6 +155,7 @@ export default function ArchiveTab({
                 <div className="flex flex-wrap items-center gap-2 lg:shrink-0">
                   <button
                     type="button"
+                    disabled={disabled}
                     onClick={() => onRestoreItem(item.id)}
                     className={buttonSecondary}
                   >
@@ -160,6 +163,7 @@ export default function ArchiveTab({
                   </button>
                   <button
                     type="button"
+                    disabled={disabled}
                     onClick={() => setPendingDelete(item)}
                     className={buttonDangerOutline}
                   >
@@ -209,11 +213,15 @@ export default function ArchiveTab({
               </button>
               <button
                 type="button"
+                disabled={disabled}
                 onClick={() => {
+                  if (disabled) {
+                    return;
+                  }
                   onPermanentlyDeleteItem(pendingDelete.id);
                   setPendingDelete(null);
                 }}
-                className="inline-flex min-h-9 items-center justify-center rounded-xl bg-red-deep px-4 py-2 font-sans text-xs font-semibold text-paper transition-colors hover:bg-red"
+                className="inline-flex min-h-9 items-center justify-center rounded-xl bg-red-deep px-4 py-2 font-sans text-xs font-semibold text-paper transition-colors hover:bg-red disabled:cursor-not-allowed disabled:opacity-45"
               >
                 Excluir definitivamente
               </button>

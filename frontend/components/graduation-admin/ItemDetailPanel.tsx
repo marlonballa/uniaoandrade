@@ -51,10 +51,11 @@ type ItemDetailPanelProps = {
   syncRevision?: number;
   onSave: (itemId: string, patch: ItemUpdatePatch) => ItemSaveResult | Promise<ItemSaveResult>;
   onArchive: (itemId: string) => void | Promise<void>;
+  onSessionExpired?: () => void;
 };
 
 const inputClass =
-  "min-h-10 w-full rounded-xl border border-line bg-white px-3 py-2 font-sans text-sm text-ink outline-none transition focus:border-navy-light focus:ring-2 focus:ring-navy-light/15";
+  "min-h-10 w-full rounded-xl border border-line bg-white px-3 py-2 font-sans text-sm text-ink outline-none transition focus:border-navy-light focus:ring-2 focus:ring-navy-light/15 disabled:cursor-not-allowed disabled:bg-surface/70 disabled:opacity-65";
 const buttonPrimary =
   "inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-navy-deep px-4 py-2.5 font-sans text-sm font-semibold text-paper transition-colors hover:bg-navy-light disabled:cursor-not-allowed disabled:opacity-45";
 const buttonSecondary =
@@ -112,6 +113,7 @@ type ItemDetailFormProps = {
   isSaving: boolean;
   onSave: (itemId: string, patch: ItemUpdatePatch) => ItemSaveResult | Promise<ItemSaveResult>;
   onArchive: (itemId: string) => void | Promise<void>;
+  onSessionExpired?: () => void;
 };
 
 function ItemDetailForm({
@@ -123,6 +125,7 @@ function ItemDetailForm({
   isSaving,
   onSave,
   onArchive,
+  onSessionExpired,
 }: ItemDetailFormProps) {
   const [title, setTitle] = useState(item.title);
   const [subtitle, setSubtitle] = useState(item.subtitle);
@@ -324,6 +327,10 @@ function ItemDetailForm({
     if (!file) {
       return;
     }
+    if (formBusy) {
+      event.target.value = "";
+      return;
+    }
 
     setSaveError("");
 
@@ -349,6 +356,9 @@ function ItemDetailForm({
           setImageAlt(title.trim() || item.title);
         }
       } catch (error) {
+        if (error instanceof GraduationApiError && error.unauthorized) {
+          onSessionExpired?.();
+        }
         const message =
           error instanceof GraduationApiError
             ? error.message
@@ -433,6 +443,7 @@ function ItemDetailForm({
             id="item-detail-title"
             type="text"
             required
+            disabled={formBusy}
             value={title}
             onChange={(event) => {
               setTitle(event.target.value);
@@ -458,6 +469,7 @@ function ItemDetailForm({
           <input
             id="item-detail-subtitle"
             type="text"
+            disabled={formBusy}
             value={subtitle}
             onChange={(event) => {
               setSubtitle(event.target.value);
@@ -477,6 +489,7 @@ function ItemDetailForm({
           </label>
           <select
             id="item-detail-belt"
+            disabled={formBusy}
             value={beltSlug}
             onChange={(event) => {
               setBeltSlug(event.target.value);
@@ -505,6 +518,7 @@ function ItemDetailForm({
           <textarea
             id="item-detail-notes"
             rows={3}
+            disabled={formBusy}
             value={notes}
             onChange={(event) => {
               setNotes(event.target.value);
@@ -530,6 +544,7 @@ function ItemDetailForm({
             <input
               id="item-detail-video"
               type="text"
+              disabled={formBusy}
               value={videoInput}
               onChange={(event) => {
                 setVideoInput(event.target.value);
@@ -555,6 +570,7 @@ function ItemDetailForm({
             <input
               id="item-detail-video-title"
               type="text"
+              disabled={formBusy}
               value={videoTitle}
               onChange={(event) => {
                 setVideoTitle(event.target.value);
@@ -614,6 +630,7 @@ function ItemDetailForm({
                 <span className="truncate">Imagem local carregada para prévia</span>
                 <button
                   type="button"
+                  disabled={formBusy}
                   onClick={() => {
                     setImageUrl("");
                     setImageError("");
@@ -622,7 +639,7 @@ function ItemDetailForm({
                       fileInputRef.current.value = "";
                     }
                   }}
-                  className="shrink-0 font-semibold text-navy-light underline underline-offset-2 hover:text-navy-deep"
+                  className="shrink-0 font-semibold text-navy-light underline underline-offset-2 hover:text-navy-deep disabled:cursor-not-allowed disabled:opacity-45"
                 >
                   Trocar por URL
                 </button>
@@ -632,6 +649,7 @@ function ItemDetailForm({
                 id="item-detail-image-url"
                 type="text"
                 inputMode="url"
+                disabled={formBusy}
                 value={imageUrl}
                 onChange={(event) => {
                   setImageUrl(event.target.value);
@@ -702,6 +720,7 @@ function ItemDetailForm({
             <input
               id="item-detail-image-alt"
               type="text"
+              disabled={formBusy}
               value={imageAlt}
               onChange={(event) => {
                 setImageAlt(event.target.value);
@@ -774,7 +793,11 @@ function ItemDetailForm({
         <button
           type="button"
           disabled={formBusy}
-          onClick={() => void onArchive(item.id)}
+          onClick={() => {
+            if (!formBusy) {
+              void onArchive(item.id);
+            }
+          }}
           className={`${buttonDangerOutline} mt-2.5 w-full`}
         >
           Arquivar movimento
@@ -810,6 +833,7 @@ export default function ItemDetailPanel({
   syncRevision = 0,
   onSave,
   onArchive,
+  onSessionExpired,
 }: ItemDetailPanelProps) {
   if (!item) {
     return (
@@ -835,6 +859,7 @@ export default function ItemDetailPanel({
       isSaving={isSaving}
       onSave={onSave}
       onArchive={onArchive}
+      onSessionExpired={onSessionExpired}
     />
   );
 }

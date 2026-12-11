@@ -12,22 +12,23 @@ import type { GraduationCategory, GraduationCurriculum } from "@/lib/graduation/
 
 type CategoryManagerTabProps = {
   curriculum: GraduationCurriculum;
+  disabled?: boolean;
   onCreateCategory: (input: {
     name: string;
     description: string;
     visible: boolean;
-  }) => boolean;
+  }) => boolean | Promise<boolean>;
   onUpdateCategory: (
     categoryId: string,
     patch: { name?: string; description?: string; visible?: boolean },
-  ) => boolean;
+  ) => boolean | Promise<boolean>;
   onReorderCategory: (categoryId: string, direction: -1 | 1) => void;
   onMoveCategoryToIndex: (categoryId: string, targetIndex: number) => void;
   onDeleteCategory: (categoryId: string) => void;
 };
 
 const inputClass =
-  "min-h-11 w-full rounded-xl border border-line bg-white px-3.5 py-2.5 font-sans text-sm text-ink outline-none transition focus:border-navy-light focus:ring-2 focus:ring-navy-light/15";
+  "min-h-11 w-full rounded-xl border border-line bg-white px-3.5 py-2.5 font-sans text-sm text-ink outline-none transition focus:border-navy-light focus:ring-2 focus:ring-navy-light/15 disabled:cursor-not-allowed disabled:bg-surface/70 disabled:opacity-65";
 const buttonPrimary =
   "inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-navy-deep px-5 py-2.5 font-sans text-sm font-semibold text-paper transition-colors hover:bg-navy-light disabled:cursor-not-allowed disabled:opacity-50";
 const buttonSecondary =
@@ -96,6 +97,7 @@ function formatItemLabel(count: number, singular: string, plural: string): strin
 
 export default function CategoryManagerTab({
   curriculum,
+  disabled = false,
   onCreateCategory,
   onUpdateCategory,
   onReorderCategory,
@@ -147,9 +149,12 @@ export default function CategoryManagerTab({
     }
   }, [pendingDelete]);
 
-  function handleCreateSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleCreateSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const ok = onCreateCategory({
+    if (disabled) {
+      return;
+    }
+    const ok = await onCreateCategory({
       name: newName,
       description: newDescription,
       visible: newVisible,
@@ -162,6 +167,9 @@ export default function CategoryManagerTab({
   }
 
   function startEditing(category: GraduationCategory) {
+    if (disabled) {
+      return;
+    }
     setEditingId(category.id);
     setEditName(category.name);
     setEditDescription(category.description);
@@ -175,9 +183,15 @@ export default function CategoryManagerTab({
     setEditDescription("");
   }
 
-  function handleEditSubmit(event: FormEvent<HTMLFormElement>, categoryId: string) {
+  async function handleEditSubmit(
+    event: FormEvent<HTMLFormElement>,
+    categoryId: string,
+  ) {
     event.preventDefault();
-    const ok = onUpdateCategory(categoryId, {
+    if (disabled) {
+      return;
+    }
+    const ok = await onUpdateCategory(categoryId, {
       name: editName,
       description: editDescription,
     });
@@ -187,7 +201,7 @@ export default function CategoryManagerTab({
   }
 
   function handleDragStart(event: DragEvent<HTMLLIElement>, categoryId: string) {
-    if (editingId === categoryId) {
+    if (disabled || editingId === categoryId) {
       event.preventDefault();
       return;
     }
@@ -219,7 +233,7 @@ export default function CategoryManagerTab({
     const sourceId = draggedId ?? event.dataTransfer.getData("text/plain");
     setDraggedId(null);
     setDragOverId(null);
-    if (!sourceId || sourceId === targetCategoryId) {
+    if (disabled || !sourceId || sourceId === targetCategoryId) {
       return;
     }
     if (!sortedCategories.some((category) => category.id === sourceId)) {
@@ -253,7 +267,7 @@ export default function CategoryManagerTab({
           </p>
         </div>
 
-        <form onSubmit={handleCreateSubmit} className="mt-5 grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_auto] lg:items-end">
+        <form onSubmit={(event) => void handleCreateSubmit(event)} className="mt-5 grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_auto] lg:items-end">
           <div>
             <label
               htmlFor="new-category-name"
@@ -265,6 +279,7 @@ export default function CategoryManagerTab({
               id="new-category-name"
               type="text"
               required
+              disabled={disabled}
               value={newName}
               onChange={(event) => setNewName(event.target.value)}
               placeholder="Ex.: Quebramento, Defesa Pessoal"
@@ -282,6 +297,7 @@ export default function CategoryManagerTab({
             <input
               id="new-category-description"
               type="text"
+              disabled={disabled}
               value={newDescription}
               onChange={(event) => setNewDescription(event.target.value)}
               placeholder="Orientação breve exibida junto ao título da categoria"
@@ -293,16 +309,17 @@ export default function CategoryManagerTab({
             <label className="inline-flex min-h-11 cursor-pointer items-center gap-2.5 font-sans text-sm font-medium text-ink">
               <input
                 type="checkbox"
+                disabled={disabled}
                 checked={newVisible}
                 onChange={(event) => setNewVisible(event.target.checked)}
-                className="h-4 w-4 rounded border-line accent-navy-deep"
+                className="h-4 w-4 rounded border-line accent-navy-deep disabled:cursor-not-allowed disabled:opacity-50"
               />
               <span>Visível no público</span>
             </label>
 
             <button
               type="submit"
-              disabled={!newName.trim()}
+              disabled={disabled || !newName.trim()}
               className={buttonPrimary}
             >
               Criar categoria
@@ -344,7 +361,7 @@ export default function CategoryManagerTab({
               return (
                 <li
                   key={category.id}
-                  draggable={!isEditing}
+                  draggable={!isEditing && !disabled}
                   onDragStart={(event) => handleDragStart(event, category.id)}
                   onDragOver={(event) => handleDragOver(event, category.id)}
                   onDragLeave={(event) => handleDragLeave(event, category.id)}
@@ -358,7 +375,7 @@ export default function CategoryManagerTab({
                 >
                   {isEditing ? (
                     <form
-                      onSubmit={(event) => handleEditSubmit(event, category.id)}
+                      onSubmit={(event) => void handleEditSubmit(event, category.id)}
                       className="space-y-3"
                     >
                       <div className="grid gap-3 md:grid-cols-2">
@@ -373,6 +390,7 @@ export default function CategoryManagerTab({
                             id={`edit-cat-name-${category.id}`}
                             type="text"
                             required
+                            disabled={disabled}
                             value={editName}
                             onChange={(event) => setEditName(event.target.value)}
                             className={`${inputClass} mt-1`}
@@ -388,6 +406,7 @@ export default function CategoryManagerTab({
                           <input
                             id={`edit-cat-desc-${category.id}`}
                             type="text"
+                            disabled={disabled}
                             value={editDescription}
                             onChange={(event) => setEditDescription(event.target.value)}
                             className={`${inputClass} mt-1`}
@@ -396,11 +415,16 @@ export default function CategoryManagerTab({
                       </div>
 
                       <div className="flex flex-wrap items-center gap-2">
-                        <button type="submit" className={buttonPrimary}>
+                        <button
+                          type="submit"
+                          disabled={disabled || !editName.trim()}
+                          className={buttonPrimary}
+                        >
                           Salvar
                         </button>
                         <button
                           type="button"
+                          disabled={disabled}
                           onClick={cancelEditing}
                           className={buttonSecondary}
                         >
@@ -472,7 +496,7 @@ export default function CategoryManagerTab({
                           <button
                             type="button"
                             onClick={() => onReorderCategory(category.id, -1)}
-                            disabled={index === 0}
+                            disabled={disabled || index === 0}
                             aria-label={`Subir categoria ${category.name}`}
                             title="Subir categoria"
                             className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-line bg-white text-ink transition hover:border-navy-light hover:bg-surface disabled:cursor-not-allowed disabled:opacity-40"
@@ -482,7 +506,7 @@ export default function CategoryManagerTab({
                           <button
                             type="button"
                             onClick={() => onReorderCategory(category.id, 1)}
-                            disabled={index === sortedCategories.length - 1}
+                            disabled={disabled || index === sortedCategories.length - 1}
                             aria-label={`Descer categoria ${category.name}`}
                             title="Descer categoria"
                             className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-line bg-white text-ink transition hover:border-navy-light hover:bg-surface disabled:cursor-not-allowed disabled:opacity-40"
@@ -493,6 +517,7 @@ export default function CategoryManagerTab({
 
                         <button
                           type="button"
+                          disabled={disabled}
                           onClick={() => startEditing(category)}
                           className={buttonSecondary}
                         >
@@ -501,8 +526,11 @@ export default function CategoryManagerTab({
 
                         <button
                           type="button"
+                          disabled={disabled}
                           onClick={() =>
-                            onUpdateCategory(category.id, { visible: !category.visible })
+                            void onUpdateCategory(category.id, {
+                              visible: !category.visible,
+                            })
                           }
                           className={buttonSecondary}
                         >
@@ -511,7 +539,7 @@ export default function CategoryManagerTab({
 
                         <button
                           type="button"
-                          disabled={counts.active > 0}
+                          disabled={disabled || counts.active > 0}
                           onClick={() => setPendingDelete(category)}
                           className={buttonDangerOutline}
                         >
@@ -577,11 +605,15 @@ export default function CategoryManagerTab({
               </button>
               <button
                 type="button"
+                disabled={disabled}
                 onClick={() => {
+                  if (disabled) {
+                    return;
+                  }
                   onDeleteCategory(pendingDelete.id);
                   setPendingDelete(null);
                 }}
-                className="inline-flex min-h-9 items-center justify-center rounded-xl bg-red-deep px-4 py-2 font-sans text-xs font-semibold text-paper transition-colors hover:bg-red"
+                className="inline-flex min-h-9 items-center justify-center rounded-xl bg-red-deep px-4 py-2 font-sans text-xs font-semibold text-paper transition-colors hover:bg-red disabled:cursor-not-allowed disabled:opacity-45"
               >
                 Excluir categoria
               </button>

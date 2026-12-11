@@ -6,13 +6,17 @@ import type { BeltSlug, GraduationBelt, GraduationCurriculum } from "@/lib/gradu
 
 type DanManagerTabProps = {
   curriculum: GraduationCurriculum;
-  onCreateDan: (input: { name: string; grade: string }) => boolean;
-  onUpdateDan: (beltSlug: BeltSlug, patch: { name?: string; grade?: string }) => boolean;
+  disabled?: boolean;
+  onCreateDan: (input: { name: string; grade: string }) => boolean | Promise<boolean>;
+  onUpdateDan: (
+    beltSlug: BeltSlug,
+    patch: { name?: string; grade?: string },
+  ) => boolean | Promise<boolean>;
   onDeleteDan: (beltSlug: BeltSlug) => void;
 };
 
 const inputClass =
-  "min-h-11 w-full rounded-xl border border-line bg-white px-3.5 py-2.5 font-sans text-sm text-ink outline-none transition focus:border-navy-light focus:ring-2 focus:ring-navy-light/15";
+  "min-h-11 w-full rounded-xl border border-line bg-white px-3.5 py-2.5 font-sans text-sm text-ink outline-none transition focus:border-navy-light focus:ring-2 focus:ring-navy-light/15 disabled:cursor-not-allowed disabled:bg-surface/70 disabled:opacity-65";
 const buttonPrimary =
   "inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-navy-deep px-5 py-2.5 font-sans text-sm font-semibold text-paper transition-colors hover:bg-navy-light disabled:cursor-not-allowed disabled:opacity-50";
 const buttonSecondary =
@@ -26,6 +30,7 @@ function formatItemLabel(count: number, singular: string, plural: string): strin
 
 export default function DanManagerTab({
   curriculum,
+  disabled = false,
   onCreateDan,
   onUpdateDan,
   onDeleteDan,
@@ -81,9 +86,12 @@ export default function DanManagerTab({
     }
   }, [pendingDelete]);
 
-  function handleCreateSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleCreateSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const ok = onCreateDan({ name: formName, grade: formGrade });
+    if (disabled) {
+      return;
+    }
+    const ok = await onCreateDan({ name: formName, grade: formGrade });
     if (ok) {
       setDraftName(null);
       setDraftGrade(null);
@@ -91,6 +99,9 @@ export default function DanManagerTab({
   }
 
   function startEditing(belt: GraduationBelt) {
+    if (disabled) {
+      return;
+    }
     setEditingSlug(belt.slug);
     setEditName(belt.name);
     setEditGrade(belt.grade);
@@ -102,9 +113,15 @@ export default function DanManagerTab({
     setEditGrade("");
   }
 
-  function handleEditSubmit(event: FormEvent<HTMLFormElement>, beltSlug: BeltSlug) {
+  async function handleEditSubmit(
+    event: FormEvent<HTMLFormElement>,
+    beltSlug: BeltSlug,
+  ) {
     event.preventDefault();
-    const ok = onUpdateDan(beltSlug, { name: editName, grade: editGrade });
+    if (disabled) {
+      return;
+    }
+    const ok = await onUpdateDan(beltSlug, { name: editName, grade: editGrade });
     if (ok) {
       cancelEditing();
     }
@@ -170,7 +187,7 @@ export default function DanManagerTab({
         </div>
 
         <form
-          onSubmit={handleCreateSubmit}
+          onSubmit={(event) => void handleCreateSubmit(event)}
           className="mt-5 grid gap-4 rounded-2xl border border-line bg-surface/70 p-4 sm:p-5 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)_auto] lg:items-end"
         >
           <div>
@@ -184,6 +201,7 @@ export default function DanManagerTab({
               id="new-dan-name"
               type="text"
               required
+              disabled={disabled}
               value={formName}
               onChange={(event) => setDraftName(event.target.value)}
               placeholder={`Ex.: ${suggestedName}`}
@@ -202,6 +220,7 @@ export default function DanManagerTab({
               id="new-dan-grade"
               type="text"
               required
+              disabled={disabled}
               value={formGrade}
               onChange={(event) => setDraftGrade(event.target.value)}
               placeholder={`Ex.: ${suggestedGrade}`}
@@ -211,7 +230,7 @@ export default function DanManagerTab({
 
           <button
             type="submit"
-            disabled={!formName.trim() || !formGrade.trim()}
+            disabled={disabled || !formName.trim() || !formGrade.trim()}
             className={buttonPrimary}
           >
             Criar novo Dan
@@ -244,7 +263,7 @@ export default function DanManagerTab({
                   >
                     {isEditing ? (
                       <form
-                        onSubmit={(event) => handleEditSubmit(event, dan.slug)}
+                        onSubmit={(event) => void handleEditSubmit(event, dan.slug)}
                         className="space-y-3"
                       >
                         <div className="grid gap-3 md:grid-cols-2">
@@ -259,6 +278,7 @@ export default function DanManagerTab({
                               id={`edit-dan-name-${dan.slug}`}
                               type="text"
                               required
+                              disabled={disabled}
                               value={editName}
                               onChange={(event) => setEditName(event.target.value)}
                               className={`${inputClass} mt-1`}
@@ -275,6 +295,7 @@ export default function DanManagerTab({
                               id={`edit-dan-grade-${dan.slug}`}
                               type="text"
                               required
+                              disabled={disabled}
                               value={editGrade}
                               onChange={(event) => setEditGrade(event.target.value)}
                               className={`${inputClass} mt-1`}
@@ -283,11 +304,16 @@ export default function DanManagerTab({
                         </div>
 
                         <div className="flex flex-wrap items-center gap-2">
-                          <button type="submit" className={buttonPrimary}>
+                          <button
+                            type="submit"
+                            disabled={disabled || !editName.trim() || !editGrade.trim()}
+                            className={buttonPrimary}
+                          >
                             Salvar
                           </button>
                           <button
                             type="button"
+                            disabled={disabled}
                             onClick={cancelEditing}
                             className={buttonSecondary}
                           >
@@ -338,6 +364,7 @@ export default function DanManagerTab({
                         <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
                           <button
                             type="button"
+                            disabled={disabled}
                             onClick={() => startEditing(dan)}
                             className={buttonSecondary}
                           >
@@ -345,7 +372,7 @@ export default function DanManagerTab({
                           </button>
                           <button
                             type="button"
-                            disabled={counts.active > 0}
+                            disabled={disabled || counts.active > 0}
                             onClick={() => setPendingDelete(dan)}
                             className={buttonDangerOutline}
                           >
@@ -412,11 +439,15 @@ export default function DanManagerTab({
               </button>
               <button
                 type="button"
+                disabled={disabled}
                 onClick={() => {
+                  if (disabled) {
+                    return;
+                  }
                   onDeleteDan(pendingDelete.slug);
                   setPendingDelete(null);
                 }}
-                className="inline-flex min-h-9 items-center justify-center rounded-xl bg-red-deep px-4 py-2 font-sans text-xs font-semibold text-paper transition-colors hover:bg-red"
+                className="inline-flex min-h-9 items-center justify-center rounded-xl bg-red-deep px-4 py-2 font-sans text-xs font-semibold text-paper transition-colors hover:bg-red disabled:cursor-not-allowed disabled:opacity-45"
               >
                 Excluir Dan
               </button>

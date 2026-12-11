@@ -69,7 +69,7 @@ type DatabaseActionResult =
   | { ok: false; error: string; unauthorized?: boolean };
 
 const inputClass =
-  "min-h-11 w-full rounded-xl border border-line bg-white px-3.5 py-2.5 font-sans text-sm text-ink outline-none transition focus:border-navy-light focus:ring-2 focus:ring-navy-light/15";
+  "min-h-11 w-full rounded-xl border border-line bg-white px-3.5 py-2.5 font-sans text-sm text-ink outline-none transition focus:border-navy-light focus:ring-2 focus:ring-navy-light/15 disabled:cursor-not-allowed disabled:bg-surface/70 disabled:opacity-65";
 const buttonPrimary =
   "inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-navy-deep px-4 py-2.5 font-sans text-sm font-semibold text-paper transition-colors hover:bg-navy-light disabled:cursor-not-allowed disabled:opacity-50";
 const buttonSecondary =
@@ -255,6 +255,7 @@ export default function GraduationAdminClient({
   const resetDialogRef = useRef<HTMLDialogElement | null>(null);
   const isLocalWriteRef = useRef(false);
   const isSavingRef = useRef(false);
+  const sessionExpiredRef = useRef(false);
 
   useEffect(() => {
     if (persistenceMode !== "local") {
@@ -417,6 +418,14 @@ export default function GraduationAdminClient({
       notice: string | ((nextCurriculum: GraduationCurriculum) => string),
       options?: { showTopError?: boolean },
     ): Promise<DatabaseActionResult> => {
+      if (sessionExpiredRef.current) {
+        return {
+          ok: false,
+          error: "Sua sessão administrativa expirou. Entre novamente para continuar salvando.",
+          unauthorized: true,
+        };
+      }
+
       if (isSavingRef.current) {
         return {
           ok: false,
@@ -432,6 +441,7 @@ export default function GraduationAdminClient({
         const payload = await runAdminGraduationAction(action);
         setCurriculum(payload.curriculum);
         setIsBlobConfigured(payload.blobConfigured);
+        sessionExpiredRef.current = false;
         setSessionExpired(false);
         setErrorMessage("");
         setNoticeMessage(
@@ -442,6 +452,7 @@ export default function GraduationAdminClient({
         const message = getErrorMessage(error);
         setNoticeMessage("");
         if (error instanceof GraduationApiError && error.unauthorized) {
+          sessionExpiredRef.current = true;
           setSessionExpired(true);
           setErrorMessage("");
           return { ok: false, error: message, unauthorized: true };
@@ -489,7 +500,7 @@ export default function GraduationAdminClient({
     }
 
     if (persistenceMode === "database") {
-      if (isSavingRef.current) {
+      if (sessionExpiredRef.current || isSavingRef.current) {
         return;
       }
 
@@ -743,18 +754,18 @@ export default function GraduationAdminClient({
     }
   }
 
-  function handleCreateCategory(input: {
+  async function handleCreateCategory(input: {
     name: string;
     description: string;
     visible: boolean;
-  }): boolean {
+  }): Promise<boolean> {
     if (persistenceMode === "database") {
-      if (isSavingRef.current) {
+      if (sessionExpiredRef.current || isSavingRef.current) {
         return false;
       }
       try {
         const preview = createCategory(curriculum, input);
-        void executeDatabaseAction(
+        const result = await executeDatabaseAction(
           {
             type: "create-category",
             name: input.name,
@@ -763,7 +774,7 @@ export default function GraduationAdminClient({
           },
           `Categoria "${preview.category.name}" criada.`,
         );
-        return true;
+        return result.ok;
       } catch (error) {
         setErrorMessage(getErrorMessage(error));
         setNoticeMessage("");
@@ -784,12 +795,12 @@ export default function GraduationAdminClient({
     }
   }
 
-  function handleUpdateCategory(
+  async function handleUpdateCategory(
     categoryId: string,
     patch: { name?: string; description?: string; visible?: boolean },
-  ): boolean {
+  ): Promise<boolean> {
     if (persistenceMode === "database") {
-      if (isSavingRef.current) {
+      if (sessionExpiredRef.current || isSavingRef.current) {
         return false;
       }
       try {
@@ -805,11 +816,11 @@ export default function GraduationAdminClient({
             ? `Categoria "${updated?.name ?? ""}" exibida no público.`
             : `Categoria "${updated?.name ?? ""}" ocultada do público.`;
         }
-        void executeDatabaseAction(
+        const result = await executeDatabaseAction(
           { type: "update-category", categoryId, patch },
           notice,
         );
-        return true;
+        return result.ok;
       } catch (error) {
         setErrorMessage(getErrorMessage(error));
         setNoticeMessage("");
@@ -897,18 +908,21 @@ export default function GraduationAdminClient({
     }
   }
 
-  function handleCreateDan(input: { name: string; grade: string }): boolean {
+  async function handleCreateDan(input: {
+    name: string;
+    grade: string;
+  }): Promise<boolean> {
     if (persistenceMode === "database") {
-      if (isSavingRef.current) {
+      if (sessionExpiredRef.current || isSavingRef.current) {
         return false;
       }
       try {
         const preview = createDanBelt(curriculum, input);
-        void executeDatabaseAction(
+        const result = await executeDatabaseAction(
           { type: "create-dan", name: input.name, grade: input.grade },
           `Graduação "${preview.belt.name}" criada e pronta para receber movimentos.`,
         );
-        return true;
+        return result.ok;
       } catch (error) {
         setErrorMessage(getErrorMessage(error));
         setNoticeMessage("");
@@ -929,21 +943,21 @@ export default function GraduationAdminClient({
     }
   }
 
-  function handleUpdateDan(
+  async function handleUpdateDan(
     beltSlug: BeltSlug,
     patch: { name?: string; grade?: string },
-  ): boolean {
+  ): Promise<boolean> {
     if (persistenceMode === "database") {
-      if (isSavingRef.current) {
+      if (sessionExpiredRef.current || isSavingRef.current) {
         return false;
       }
       try {
         updateDanBelt(curriculum, beltSlug, patch);
-        void executeDatabaseAction(
+        const result = await executeDatabaseAction(
           { type: "update-dan", beltSlug, patch },
           "Informações do Dan atualizadas.",
         );
-        return true;
+        return result.ok;
       } catch (error) {
         setErrorMessage(getErrorMessage(error));
         setNoticeMessage("");
@@ -1007,7 +1021,7 @@ export default function GraduationAdminClient({
   }
 
   function handleItemDragStart(event: DragEvent<HTMLLIElement>, itemId: string) {
-    if (isSavingRef.current) {
+    if (isSavingRef.current || sessionExpiredRef.current) {
       event.preventDefault();
       return;
     }
@@ -1018,6 +1032,9 @@ export default function GraduationAdminClient({
 
   function handleItemDragOver(event: DragEvent<HTMLLIElement>, targetItemId: string) {
     event.preventDefault();
+    if (isSavingRef.current || sessionExpiredRef.current) {
+      return;
+    }
     event.dataTransfer.dropEffect = "move";
     if (draggedItemId && draggedItemId !== targetItemId) {
       setDragOverItemId(targetItemId);
@@ -1039,7 +1056,12 @@ export default function GraduationAdminClient({
     const sourceId = draggedItemId ?? event.dataTransfer.getData("text/plain");
     setDraggedItemId(null);
     setDragOverItemId(null);
-    if (isSavingRef.current || !sourceId || sourceId === targetItemId) {
+    if (
+      isSavingRef.current ||
+      sessionExpiredRef.current ||
+      !sourceId ||
+      sourceId === targetItemId
+    ) {
       return;
     }
     if (!bucketItems.some((item) => item.id === sourceId)) {
@@ -1368,13 +1390,19 @@ export default function GraduationAdminClient({
                     value={quickAddTitle}
                     onChange={(event) => setQuickAddTitle(event.target.value)}
                     placeholder="Novo movimento nesta faixa e categoria"
-                    disabled={isSaving || !effectiveCategory || !effectiveBelt}
+                    disabled={
+                      isSaving || sessionExpired || !effectiveCategory || !effectiveBelt
+                    }
                     className={inputClass}
                   />
                   <button
                     type="submit"
                     disabled={
-                      isSaving || !quickAddTitle.trim() || !effectiveCategory || !effectiveBelt
+                      isSaving ||
+                      sessionExpired ||
+                      !quickAddTitle.trim() ||
+                      !effectiveCategory ||
+                      !effectiveBelt
                     }
                     className={`${buttonPrimary} shrink-0`}
                   >
@@ -1409,7 +1437,7 @@ export default function GraduationAdminClient({
                           return (
                             <li
                               key={item.id}
-                              draggable={!isSaving}
+                              draggable={!isSaving && !sessionExpired}
                               onDragStart={(event) => handleItemDragStart(event, item.id)}
                               onDragOver={(event) => handleItemDragOver(event, item.id)}
                               onDragLeave={(event) => handleItemDragLeave(event, item.id)}
@@ -1489,7 +1517,7 @@ export default function GraduationAdminClient({
                                     event.stopPropagation();
                                     handleReorderItem(item.id, -1);
                                   }}
-                                  disabled={isSaving || index === 0}
+                                  disabled={isSaving || sessionExpired || index === 0}
                                   aria-label={`Subir movimento ${item.title}`}
                                   title="Subir movimento"
                                   className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-line bg-white text-ink transition hover:border-navy-light hover:bg-surface disabled:cursor-not-allowed disabled:opacity-35"
@@ -1502,7 +1530,11 @@ export default function GraduationAdminClient({
                                     event.stopPropagation();
                                     handleReorderItem(item.id, 1);
                                   }}
-                                  disabled={isSaving || index === bucketItems.length - 1}
+                                  disabled={
+                                    isSaving ||
+                                    sessionExpired ||
+                                    index === bucketItems.length - 1
+                                  }
                                   aria-label={`Descer movimento ${item.title}`}
                                   title="Descer movimento"
                                   className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-line bg-white text-ink transition hover:border-navy-light hover:bg-surface disabled:cursor-not-allowed disabled:opacity-35"
@@ -1525,10 +1557,14 @@ export default function GraduationAdminClient({
                 categoryName={effectiveCategory?.name ?? "Categoria"}
                 persistenceMode={persistenceMode}
                 blobConfigured={isBlobConfigured}
-                isSaving={isSaving}
+                isSaving={isSaving || sessionExpired}
                 syncRevision={syncRevision}
                 onSave={handleSaveItem}
                 onArchive={handleArchiveItem}
+                onSessionExpired={() => {
+                  sessionExpiredRef.current = true;
+                  setSessionExpired(true);
+                }}
               />
             </div>
           ) : null}
@@ -1536,6 +1572,7 @@ export default function GraduationAdminClient({
           {activeTab === "categories" ? (
             <CategoryManagerTab
               curriculum={curriculum}
+              disabled={isSaving || sessionExpired}
               onCreateCategory={handleCreateCategory}
               onUpdateCategory={handleUpdateCategory}
               onReorderCategory={handleReorderCategory}
@@ -1547,6 +1584,7 @@ export default function GraduationAdminClient({
           {activeTab === "belts" ? (
             <DanManagerTab
               curriculum={curriculum}
+              disabled={isSaving || sessionExpired}
               onCreateDan={handleCreateDan}
               onUpdateDan={handleUpdateDan}
               onDeleteDan={handleDeleteDan}
@@ -1556,6 +1594,7 @@ export default function GraduationAdminClient({
           {activeTab === "archive" ? (
             <ArchiveTab
               curriculum={curriculum}
+              disabled={isSaving || sessionExpired}
               onRestoreItem={handleRestoreItem}
               onPermanentlyDeleteItem={handlePermanentlyDeleteItem}
             />

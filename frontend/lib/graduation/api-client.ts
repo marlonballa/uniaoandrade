@@ -188,6 +188,13 @@ export async function uploadGraduationImage(file: File): Promise<string> {
     if (error instanceof GraduationApiError) {
       throw error;
     }
+    try {
+      await fetchAdminGraduation();
+    } catch (sessionError) {
+      if (sessionError instanceof GraduationApiError && sessionError.unauthorized) {
+        throw sessionError;
+      }
+    }
     throw new GraduationApiError(
       "Não foi possível enviar a imagem. Tente novamente ou cole um link externo.",
       500,

@@ -331,9 +331,47 @@ test("uploadGraduationImage validates file, uploads to Blob with safe pathname, 
     () => uploadGraduationImage(validFile),
     (error) => {
       assert.ok(error instanceof GraduationApiError);
+      assert.equal(error.status, 500);
+      assert.equal(error.unauthorized, false);
       assert.ok(error.message.length > 0);
       assert.doesNotMatch(error.message, /Vercel Blob/i);
       return true;
     },
   );
+});
+
+test("uploadGraduationImage propagates HTTP 401 GraduationApiError when Blob upload fails due to expired session", async () => {
+  const fetchCalls = [];
+  activeBlobUploadImpl = async () => {
+    throw new Error("Failed to retrieve the client token");
+  };
+  globalThis.fetch = async (url, init) => {
+    fetchCalls.push({ url, init });
+    return new Response(
+      JSON.stringify({ error: "Acesse a área administrativa para continuar." }),
+      {
+        status: 401,
+        headers: { "Content-Type": "application/json" },
+      },
+    );
+  };
+
+  const validFile = new File([new Uint8Array([1, 2, 3])], "chute.webp", {
+    type: "image/webp",
+  });
+
+  await assert.rejects(
+    () => uploadGraduationImage(validFile),
+    (error) => {
+      assert.ok(error instanceof GraduationApiError);
+      assert.equal(error.status, 401);
+      assert.equal(error.unauthorized, true);
+      assert.equal(error.message, "Acesse a área administrativa para continuar.");
+      return true;
+    },
+  );
+
+  assert.equal(fetchCalls.length, 1);
+  assert.equal(fetchCalls[0].url, "/api/admin/graduation");
+  assert.equal(fetchCalls[0].init?.method, "GET");
 });
