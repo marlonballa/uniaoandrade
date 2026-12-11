@@ -21,7 +21,13 @@ import type {
   GraduationCurriculum,
   GraduationItem,
 } from "@/lib/graduation/types";
+import {
+  formatBeltDisplayTitle,
+  getCategoryRuleTheme,
+  getStudyItemRowPresentation,
+} from "@/lib/graduation/category-theme";
 import { BeltBadge } from "./BeltBadge";
+import { CategoryRuleLegend } from "./CategoryRuleLegend";
 import { ImageLightboxModal, YouTubeEmbedModal } from "./MediaModals";
 
 export type StudyMode = "belt" | "category";
@@ -57,10 +63,7 @@ function renderMovementTitle(title: string) {
 }
 
 function formatBeltHeading(belt: GraduationBelt): string {
-  if (belt.isCustomDan) {
-    return belt.name;
-  }
-  return `Faixa ${belt.name}`;
+  return formatBeltDisplayTitle(belt);
 }
 
 function formatItemCount(count: number): string {
@@ -166,8 +169,9 @@ type StudyItemRowProps = {
   originBadge?: {
     belt: GraduationBelt;
     isNewInTargetBelt: boolean;
-    isNonCumulativeCategory?: boolean;
+    categoryCumulative: boolean;
   };
+  insideColoredCard?: boolean;
   onOpenVideo: (modal: ActiveVideoModal) => void;
   onOpenImage: (modal: ActiveImageModal) => void;
 };
@@ -178,6 +182,7 @@ function StudyItemRow({
   isChecked,
   onToggleChecked,
   originBadge,
+  insideColoredCard = false,
   onOpenVideo,
   onOpenImage,
 }: StudyItemRowProps) {
@@ -192,11 +197,25 @@ function StudyItemRow({
     ? `Assistir vídeo: ${item.videoTitle}`
     : "Assistir vídeo";
 
+  const presentation = originBadge
+    ? getStudyItemRowPresentation({
+        cumulative: originBadge.categoryCumulative,
+        isNewInTargetBelt: originBadge.isNewInTargetBelt,
+        originBelt: originBadge.belt,
+        isChecked,
+        insideColoredCard,
+      })
+    : getStudyItemRowPresentation({
+        cumulative: false,
+        isNewInTargetBelt: false,
+        originBelt: { name: "", isCustomDan: false, beltColor: "white" },
+        isChecked,
+        insideColoredCard: false,
+      });
+
   return (
     <li
-      className={`px-4 py-4 transition-colors sm:px-6 ${
-        isChecked ? "bg-surface/75" : "bg-paper"
-      }`}
+      className={`px-4 py-4 transition-colors sm:px-6 ${presentation.rowSurfaceClass}`}
     >
       <div className="flex items-start gap-3 sm:gap-4">
         <label className="mt-0.5 flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center">
@@ -234,26 +253,20 @@ function StudyItemRow({
               }`}
             >
               {renderMovementTitle(item.title)}
+              {presentation.showInlineNewLabel ? (
+                <span className="ml-1.5 font-sans text-xs font-bold text-red-deep">
+                  · {presentation.inlineNewText}
+                </span>
+              ) : null}
             </p>
 
             {originBadge ? (
-              originBadge.isNonCumulativeCategory ? (
-                <span className="inline-flex shrink-0 items-center rounded-full border border-navy/20 bg-navy/5 px-2.5 py-0.5 font-sans text-xs font-semibold text-navy">
-                  Apenas nesta faixa
-                </span>
-              ) : originBadge.isNewInTargetBelt ? (
-                <span className="inline-flex shrink-0 items-center rounded-full border border-red/20 bg-red/10 px-2.5 py-0.5 font-sans text-xs font-semibold text-red-deep">
-                  Novo nesta faixa
-                </span>
-              ) : (
-                <span className="inline-flex shrink-0 items-center rounded-full border border-line bg-surface px-2.5 py-0.5 font-sans text-xs font-medium text-muted">
-                  <BeltBadge
-                    beltColor={originBadge.belt.beltColor}
-                    compact
-                    label={formatBeltHeading(originBadge.belt)}
-                  />
-                </span>
-              )
+              <BeltBadge
+                beltColor={presentation.beltColor}
+                compact
+                title={presentation.beltTooltip}
+                className="mt-1 shrink-0"
+              />
             ) : null}
           </div>
 
@@ -596,6 +609,10 @@ export default function GraduationHub({
     effectiveCategoryFilterId !== null ||
     scope === "new-only";
 
+  const selectedCategoryTheme = effectiveCategoryEntry
+    ? getCategoryRuleTheme(effectiveCategoryEntry.category.cumulative)
+    : null;
+
   return (
     <main>
       <section className="relative overflow-hidden bg-navy-deep px-6 pb-12 pt-32 sm:px-10 sm:pb-14 lg:px-18 lg:pt-36">
@@ -910,68 +927,72 @@ export default function GraduationHub({
                 </div>
               ) : (
                 <div className="space-y-6">
-                  {filteredSummary.groups.map((group) => (
-                    <section
-                      key={group.category.id}
-                      aria-labelledby={`cat-heading-${group.category.id}`}
-                      className="overflow-hidden rounded-2xl border border-line bg-paper"
-                    >
-                      <header className="flex flex-wrap items-start justify-between gap-3 border-b border-line bg-surface px-5 py-4 sm:px-6">
-                        <div className="min-w-0 flex-1">
-                          <div className="flex flex-wrap items-center gap-2.5">
-                            <span
-                              aria-hidden="true"
-                              className="font-sans text-xs font-bold tracking-[0.08em] text-red tabular-nums"
-                            >
-                              {formatSequenceNumber(group.category.order + 1)}
-                            </span>
-                            <h3
-                              id={`cat-heading-${group.category.id}`}
-                              className="font-display text-lg leading-snug text-ink sm:text-xl"
-                            >
-                              {group.category.name}
-                            </h3>
-                            {!group.category.cumulative ? (
-                              <span className="inline-flex items-center rounded-full border border-navy/20 bg-navy/5 px-2.5 py-0.5 font-sans text-[11px] font-semibold text-navy">
-                                Apenas desta faixa
+                  <CategoryRuleLegend />
+                  {filteredSummary.groups.map((group) => {
+                    const theme = getCategoryRuleTheme(group.category.cumulative);
+                    return (
+                      <section
+                        key={group.category.id}
+                        aria-labelledby={`cat-heading-${group.category.id}`}
+                        className={`${theme.softCardClass} overflow-hidden rounded-2xl border-2`}
+                      >
+                        <header
+                          className={`${theme.headerClass} flex flex-wrap items-start justify-between gap-3 border-b px-5 py-4 sm:px-6`}
+                        >
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-2.5">
+                              <span
+                                aria-hidden="true"
+                                className={`rounded-md px-1.5 py-0.5 font-sans text-xs font-bold tracking-[0.08em] tabular-nums ${theme.positionBadgeClass}`}
+                              >
+                                {formatSequenceNumber(group.category.order + 1)}
                               </span>
+                              <h3
+                                id={`cat-heading-${group.category.id}`}
+                                className="font-display text-lg leading-snug text-ink sm:text-xl"
+                              >
+                                {group.category.name}
+                              </h3>
+                            </div>
+                            {group.category.description ? (
+                              <p
+                                className={`mt-1.5 max-w-3xl font-sans text-sm leading-relaxed ${theme.subtextClass}`}
+                              >
+                                {group.category.description}
+                              </p>
                             ) : null}
                           </div>
-                          {group.category.description ? (
-                            <p className="mt-1.5 max-w-3xl font-sans text-sm leading-relaxed text-muted">
-                              {group.category.description}
-                            </p>
-                          ) : null}
-                        </div>
 
-                        <span className="shrink-0 rounded-full border border-line bg-paper px-3 py-1 font-sans text-xs font-semibold text-muted tabular-nums">
-                          {formatItemCount(group.items.length)}
-                        </span>
-                      </header>
+                          <span className="shrink-0 rounded-full border border-line bg-paper px-3 py-1 font-sans text-xs font-semibold text-muted tabular-nums">
+                            {formatItemCount(group.items.length)}
+                          </span>
+                        </header>
 
-                      <ol
-                        aria-label={`Movimentos de ${group.category.name} para ${formatBeltHeading(beltFullSummary.targetBelt)}`}
-                        className="divide-y divide-line"
-                      >
-                        {group.items.map((itemView) => (
-                          <StudyItemRow
-                            key={itemView.item.id}
-                            item={itemView.item}
-                            sequenceNumber={itemView.sequenceNumber}
-                            isChecked={checkedIdSet.has(itemView.item.id)}
-                            onToggleChecked={handleToggleChecked}
-                            originBadge={{
-                              belt: itemView.originBelt,
-                              isNewInTargetBelt: itemView.isNewInTargetBelt,
-                              isNonCumulativeCategory: !group.category.cumulative,
-                            }}
-                            onOpenVideo={setVideoModal}
-                            onOpenImage={setImageModal}
-                          />
-                        ))}
-                      </ol>
-                    </section>
-                  ))}
+                        <ol
+                          aria-label={`Movimentos de ${group.category.name} para ${formatBeltHeading(beltFullSummary.targetBelt)}`}
+                          className={`divide-y ${theme.dividerClass}`}
+                        >
+                          {group.items.map((itemView) => (
+                            <StudyItemRow
+                              key={itemView.item.id}
+                              item={itemView.item}
+                              sequenceNumber={itemView.sequenceNumber}
+                              isChecked={checkedIdSet.has(itemView.item.id)}
+                              onToggleChecked={handleToggleChecked}
+                              originBadge={{
+                                belt: itemView.originBelt,
+                                isNewInTargetBelt: itemView.isNewInTargetBelt,
+                                categoryCumulative: group.category.cumulative,
+                              }}
+                              insideColoredCard
+                              onOpenVideo={setVideoModal}
+                              onOpenImage={setImageModal}
+                            />
+                          ))}
+                        </ol>
+                      </section>
+                    );
+                  })}
                 </div>
               )}
 
@@ -997,6 +1018,7 @@ export default function GraduationHub({
               <p className="font-sans text-xs font-semibold uppercase tracking-[0.14em] text-muted">
                 Escolha uma categoria técnica publicada
               </p>
+              <CategoryRuleLegend className="mt-3" />
 
               {activeCategories.length === 0 ? (
                 <p className="mt-4 font-sans text-sm text-muted">
@@ -1006,28 +1028,31 @@ export default function GraduationHub({
                 <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
                   {activeCategories.map(({ category, activeCount }) => {
                     const isSelected = effectiveCategoryEntry?.category.id === category.id;
+                    const theme = getCategoryRuleTheme(category.cumulative);
                     return (
                       <button
                         key={category.id}
                         type="button"
                         aria-pressed={isSelected}
                         onClick={() => handleSelectCategory(category.slug)}
-                        className={`flex flex-col justify-between gap-3 rounded-2xl border p-5 text-left transition-all ${
+                        className={`flex flex-col justify-between gap-3 rounded-2xl p-5 text-left transition-all ${
                           isSelected
-                            ? "border-navy-deep bg-navy-deep text-paper shadow-[0_8px_24px_oklch(0.05_0.02_264/0.22)]"
-                            : "border-line bg-paper text-ink hover:border-navy-light hover:shadow-[0_6px_18px_oklch(0.2_0.03_264/0.06)]"
+                            ? `${theme.cardClass} ${theme.selectedRingClass} border-2`
+                            : `${theme.softCardClass} border opacity-90 hover:opacity-100 hover:shadow-[0_6px_18px_oklch(0.2_0.03_264/0.06)]`
                         }`}
                       >
                         <div>
                           <div className="flex items-center justify-between gap-2">
-                            <span className="font-sans text-xs font-bold tracking-[0.08em] text-red tabular-nums">
+                            <span
+                              className={`font-sans text-xs font-bold tracking-[0.08em] tabular-nums ${theme.accentNumberClass}`}
+                            >
                               {formatSequenceNumber(category.order + 1)}
                             </span>
                             <span
                               className={`rounded-full border px-2.5 py-0.5 font-sans text-xs font-semibold tabular-nums ${
                                 isSelected
-                                  ? "border-white/20 bg-white/10 text-white/85"
-                                  : "border-line bg-surface text-muted"
+                                  ? "border-line bg-white/60 text-ink"
+                                  : "border-line bg-white/60 text-muted"
                               }`}
                             >
                               {formatItemCount(activeCount)}
@@ -1039,7 +1064,7 @@ export default function GraduationHub({
                           {category.description ? (
                             <p
                               className={`mt-1.5 line-clamp-2 font-sans text-sm leading-relaxed ${
-                                isSelected ? "text-white/75" : "text-muted"
+                                theme.subtextClass
                               }`}
                             >
                               {category.description}
@@ -1056,9 +1081,11 @@ export default function GraduationHub({
 
           <section className="bg-paper px-6 py-10 sm:px-10 sm:py-14 lg:px-18">
             <div className="mx-auto max-w-[1200px] space-y-6">
-              {effectiveCategoryEntry ? (
+              {effectiveCategoryEntry && selectedCategoryTheme ? (
                 <>
-                  <div className="flex flex-wrap items-end justify-between gap-4 border-b border-line pb-5">
+                  <div
+                    className={`${selectedCategoryTheme.softCardClass} flex flex-wrap items-end justify-between gap-4 rounded-2xl border-2 p-5`}
+                  >
                     <div className="min-w-0 flex-1">
                       <p className="font-sans text-xs font-semibold uppercase tracking-[0.14em] text-red">
                         Progressão por graduação
@@ -1067,14 +1094,11 @@ export default function GraduationHub({
                         <h2 className="font-display text-2xl leading-tight text-ink sm:text-3xl">
                           {effectiveCategoryEntry.category.name}
                         </h2>
-                        {!effectiveCategoryEntry.category.cumulative ? (
-                          <span className="inline-flex items-center rounded-full border border-navy/20 bg-navy/5 px-3 py-1 font-sans text-xs font-semibold text-navy">
-                            Apenas da faixa atual no exame
-                          </span>
-                        ) : null}
                       </div>
                       {effectiveCategoryEntry.category.description ? (
-                        <p className="mt-2 max-w-3xl font-sans text-sm leading-relaxed text-muted sm:text-base">
+                        <p
+                          className={`mt-2 max-w-3xl font-sans text-sm leading-relaxed sm:text-base ${selectedCategoryTheme.subtextClass}`}
+                        >
                           {effectiveCategoryEntry.category.description}
                         </p>
                       ) : null}

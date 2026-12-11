@@ -367,3 +367,174 @@ test("CategoryRuleLegend renders accessible note bar with blue and carmine swatc
   );
   assert.ok(compactHtml.includes("flex-col"));
 });
+
+test("GraduationHub renders full-card rule colors, legend, uniform icon-only belts, and inline Novo across both study modes", () => {
+  const GraduationHub = loadModule(
+    "../../components/graduation/GraduationHub.tsx",
+  ).default;
+
+  const curriculum = {
+    updatedAt: "2026-12-11T12:00:00.000Z",
+    belts: [
+      {
+        slug: "branca",
+        name: "Branca",
+        grade: "10º Gub",
+        beltColor: "white",
+        order: 0,
+        isCustomDan: false,
+      },
+      {
+        slug: "amarela",
+        name: "Amarela",
+        grade: "8º Gub",
+        beltColor: "yellow",
+        order: 1,
+        isCustomDan: false,
+      },
+    ],
+    categories: [
+      {
+        id: "cat-kibon",
+        slug: "kibon-donjak",
+        name: "Kibon Donjak",
+        description: "Bases e técnicas fundamentais cumulativas.",
+        order: 0,
+        cumulative: true,
+        visible: true,
+      },
+      {
+        id: "cat-fisico",
+        slug: "exame-fisico",
+        name: "Exame Físico",
+        description: "Requisitos físicos cobrados na faixa do exame.",
+        order: 1,
+        cumulative: false,
+        visible: true,
+      },
+    ],
+    items: [
+      {
+        id: "item-branca-kibon",
+        categoryId: "cat-kibon",
+        beltSlug: "branca",
+        title: "Ap Kubi Are Makgi",
+        subtitle: null,
+        notes: "",
+        order: 0,
+        videoUrl: null,
+        videoId: null,
+        videoTitle: null,
+        imageUrl: null,
+        imageAlt: null,
+        archivedAt: null,
+      },
+      {
+        id: "item-amarela-kibon",
+        categoryId: "cat-kibon",
+        beltSlug: "amarela",
+        title: "Ap Kubi Momtong Bandae Jirugui",
+        subtitle: null,
+        notes: "",
+        order: 0,
+        videoUrl: null,
+        videoId: null,
+        videoTitle: null,
+        imageUrl: null,
+        imageAlt: null,
+        archivedAt: null,
+      },
+      {
+        id: "item-branca-fisico",
+        categoryId: "cat-fisico",
+        beltSlug: "branca",
+        title: "15 flexões de braço",
+        subtitle: null,
+        notes: "",
+        order: 0,
+        videoUrl: null,
+        videoId: null,
+        videoTitle: null,
+        imageUrl: null,
+        imageAlt: null,
+        archivedAt: null,
+      },
+      {
+        id: "item-amarela-fisico",
+        categoryId: "cat-fisico",
+        beltSlug: "amarela",
+        title: "25 flexões de braço",
+        subtitle: null,
+        notes: "",
+        order: 0,
+        videoUrl: null,
+        videoId: null,
+        videoTitle: null,
+        imageUrl: null,
+        imageAlt: null,
+        archivedAt: null,
+      },
+    ],
+  };
+
+  const beltModeHtml = renderToStaticMarkup(
+    React.createElement(GraduationHub, {
+      initialCurriculum: curriculum,
+      initialBeltSlug: "amarela",
+      initialMode: "belt",
+    }),
+  );
+
+  assert.ok(beltModeHtml.includes('aria-label="Legenda das cores das categorias"'));
+  assert.ok(beltModeHtml.includes("graduation-card-cumulative-soft"));
+  assert.ok(beltModeHtml.includes("graduation-card-cumulative-header"));
+  assert.ok(beltModeHtml.includes("graduation-card-single-soft"));
+  assert.ok(beltModeHtml.includes("graduation-card-single-header"));
+  assert.ok(!beltModeHtml.includes("Apenas desta faixa"));
+  assert.ok(!beltModeHtml.includes("Apenas nesta faixa"));
+  assert.ok(!beltModeHtml.includes("Novo nesta faixa"));
+
+  const liMatches = [...beltModeHtml.matchAll(/<li class="([^"]+)"/g)];
+  assert.equal(liMatches.length, 3);
+  for (const [, liClass] of liMatches) {
+    assert.ok(liClass.includes("bg-transparent"), `Expected bg-transparent on colored-card row, got: ${liClass}`);
+    assert.ok(!liClass.includes("bg-paper"), `Expected no bg-paper on colored-card row, got: ${liClass}`);
+  }
+
+  const novoOccurrences = beltModeHtml.split("· Novo").length - 1;
+  assert.equal(
+    novoOccurrences,
+    1,
+    "Expected '· Novo' only on the new item inside the cumulative category",
+  );
+  assert.ok(beltModeHtml.includes('role="img" aria-label="Faixa Branca" title="Faixa Branca"'));
+  assert.ok(beltModeHtml.includes('role="img" aria-label="Faixa Amarela" title="Faixa Amarela"'));
+
+  const categoryModeSingleHtml = renderToStaticMarkup(
+    React.createElement(GraduationHub, {
+      initialCurriculum: curriculum,
+      initialMode: "category",
+      initialCategorySlug: "exame-fisico",
+    }),
+  );
+
+  assert.ok(categoryModeSingleHtml.includes('aria-label="Legenda das cores das categorias"'));
+  assert.ok(!categoryModeSingleHtml.includes("Apenas da faixa atual no exame"));
+  assert.ok(!categoryModeSingleHtml.includes("${theme.accentNumberClass}"));
+  assert.ok(categoryModeSingleHtml.includes("text-navy-deep"));
+  assert.ok(categoryModeSingleHtml.includes("text-red-deep"));
+  assert.ok(
+    categoryModeSingleHtml.includes("graduation-card-single border-red-deep"),
+    "Expected selected single-belt category button to keep carmine cardClass + selectedRingClass",
+  );
+  assert.ok(
+    !categoryModeSingleHtml.includes("bg-navy-deep text-paper shadow-"),
+    "Expected no selected category button in category mode to turn dark navy",
+  );
+
+  const categoryLiMatches = [...categoryModeSingleHtml.matchAll(/<li class="([^"]+)"/g)];
+  assert.equal(categoryLiMatches.length, 2);
+  for (const [, liClass] of categoryLiMatches) {
+    assert.ok(liClass.includes("bg-paper"), `Expected bg-paper on progression row outside colored card, got: ${liClass}`);
+  }
+});
