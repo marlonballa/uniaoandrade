@@ -12,6 +12,12 @@ import {
 } from "react";
 import Logo from "@/components/Logo";
 import { BeltBadge } from "@/components/graduation/BeltBadge";
+import type { GraduationAdminAction } from "@/lib/graduation/actions";
+import {
+  GraduationApiError,
+  runAdminGraduationAction,
+} from "@/lib/graduation/api-client";
+import type { GraduationPersistenceMode } from "@/lib/graduation/db";
 import {
   GraduationValidationError,
   archiveItem,
@@ -54,7 +60,13 @@ type AdminTab = "editor" | "categories" | "belts" | "archive";
 
 type GraduationAdminClientProps = {
   initialCurriculum: GraduationCurriculum;
+  persistenceMode: GraduationPersistenceMode;
+  blobConfigured: boolean;
 };
+
+type DatabaseActionResult =
+  | { ok: true; curriculum: GraduationCurriculum }
+  | { ok: false; error: string; unauthorized?: boolean };
 
 const inputClass =
   "min-h-11 w-full rounded-xl border border-line bg-white px-3.5 py-2.5 font-sans text-sm text-ink outline-none transition focus:border-navy-light focus:ring-2 focus:ring-navy-light/15";
@@ -203,6 +215,9 @@ function formatCountLabel(count: number, singular: string, plural: string): stri
 }
 
 function getErrorMessage(error: unknown): string {
+  if (error instanceof GraduationApiError) {
+    return error.message;
+  }
   if (error instanceof GraduationValidationError) {
     return error.message;
   }
@@ -214,8 +229,11 @@ function getErrorMessage(error: unknown): string {
 
 export default function GraduationAdminClient({
   initialCurriculum,
+  persistenceMode,
+  blobConfigured,
 }: GraduationAdminClientProps) {
   const [curriculum, setCurriculum] = useState<GraduationCurriculum>(initialCurriculum);
+  const [isBlobConfigured, setIsBlobConfigured] = useState(blobConfigured);
   const [syncRevision, setSyncRevision] = useState(0);
   const [activeTab, setActiveTab] = useState<AdminTab>("editor");
   const [selectedCategoryId, setSelectedCategoryId] = useState<string>(() =>
@@ -228,14 +246,21 @@ export default function GraduationAdminClient({
   const [quickAddTitle, setQuickAddTitle] = useState("");
   const [draggedItemId, setDraggedItemId] = useState<string | null>(null);
   const [dragOverItemId, setDragOverItemId] = useState<string | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
+  const [sessionExpired, setSessionExpired] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const [noticeMessage, setNoticeMessage] = useState("");
   const [resetDialogOpen, setResetDialogOpen] = useState(false);
 
   const resetDialogRef = useRef<HTMLDialogElement | null>(null);
   const isLocalWriteRef = useRef(false);
+  const isSavingRef = useRef(false);
 
   useEffect(() => {
+    if (persistenceMode !== "local") {
+      return;
+    }
+
     let active = true;
 
     const hydrate = () => {
@@ -259,7 +284,7 @@ export default function GraduationAdminClient({
       active = false;
       unsubscribe();
     };
-  }, [initialCurriculum]);
+  }, [initialCurriculum, persistenceMode]);
 
   useEffect(() => {
     const dialog = resetDialogRef.current;
@@ -386,6 +411,53 @@ export default function GraduationAdminClient({
     [],
   );
 
+  const executeDatabaseAction = useCallback(
+    async (
+      action: GraduationAdminAction,
+      notice: string | ((nextCurriculum: GraduationCurriculum) => string),
+      options?: { showTopError?: boolean },
+    ): Promise<DatabaseActionResult> => {
+      if (isSavingRef.current) {
+        return {
+          ok: false,
+          error: "Aguarde a alteração anterior terminar de salvar.",
+        };
+      }
+
+      isSavingRef.current = true;
+      setIsSaving(true);
+      setErrorMessage("");
+
+      try {
+        const payload = await runAdminGraduationAction(action);
+        setCurriculum(payload.curriculum);
+        setIsBlobConfigured(payload.blobConfigured);
+        setSessionExpired(false);
+        setErrorMessage("");
+        setNoticeMessage(
+          typeof notice === "function" ? notice(payload.curriculum) : notice,
+        );
+        return { ok: true, curriculum: payload.curriculum };
+      } catch (error) {
+        const message = getErrorMessage(error);
+        setNoticeMessage("");
+        if (error instanceof GraduationApiError && error.unauthorized) {
+          setSessionExpired(true);
+          setErrorMessage("");
+          return { ok: false, error: message, unauthorized: true };
+        }
+        if (options?.showTopError !== false) {
+          setErrorMessage(message);
+        }
+        return { ok: false, error: message };
+      } finally {
+        isSavingRef.current = false;
+        setIsSaving(false);
+      }
+    },
+    [],
+  );
+
   function switchTab(nextTab: AdminTab) {
     setActiveTab(nextTab);
     setDraggedItemId(null);
@@ -409,10 +481,56 @@ export default function GraduationAdminClient({
     setErrorMessage("");
   }
 
-  function handleQuickAddSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleQuickAddSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!effectiveCategory || !effectiveBelt) {
       setErrorMessage("Crie uma categoria antes de adicionar movimentos.");
+      return;
+    }
+
+    if (persistenceMode === "database") {
+      if (isSavingRef.current) {
+        return;
+      }
+
+      const previousIds = new Set(curriculum.items.map((item) => item.id));
+      const trimmedTitle = quickAddTitle.trim();
+      const targetCategoryId = effectiveCategory.id;
+      const targetBeltSlug = effectiveBelt.slug;
+      const targetBeltName = effectiveBelt.name;
+
+      const result = await executeDatabaseAction(
+        {
+          type: "create-item",
+          categoryId: targetCategoryId,
+          beltSlug: targetBeltSlug,
+          title: quickAddTitle,
+        },
+        (nextCurriculum) => {
+          const created =
+            nextCurriculum.items.find(
+              (item) =>
+                !previousIds.has(item.id) &&
+                item.categoryId === targetCategoryId &&
+                item.beltSlug === targetBeltSlug,
+            ) ?? nextCurriculum.items.find((item) => !previousIds.has(item.id));
+          return `Movimento "${created?.title ?? trimmedTitle}" adicionado em ${targetBeltName}.`;
+        },
+      );
+
+      if (result.ok) {
+        const created =
+          result.curriculum.items.find(
+            (item) =>
+              !previousIds.has(item.id) &&
+              item.categoryId === targetCategoryId &&
+              item.beltSlug === targetBeltSlug,
+          ) ?? result.curriculum.items.find((item) => !previousIds.has(item.id));
+        if (created) {
+          setSelectedItemId(created.id);
+        }
+        setQuickAddTitle("");
+      }
       return;
     }
 
@@ -436,13 +554,43 @@ export default function GraduationAdminClient({
     }
   }
 
-  function handleSaveItem(itemId: string, patch: ItemUpdatePatch): ItemSaveResult {
+  async function handleSaveItem(
+    itemId: string,
+    patch: ItemUpdatePatch,
+  ): Promise<ItemSaveResult> {
     const previousItem = curriculum.items.find((entry) => entry.id === itemId);
+    const movedBelt = Boolean(
+      patch.beltSlug && previousItem && patch.beltSlug !== previousItem.beltSlug,
+    );
+
+    if (persistenceMode === "database") {
+      const destinationBelt = patch.beltSlug
+        ? curriculum.belts.find((belt) => belt.slug === patch.beltSlug)
+        : undefined;
+      const notice =
+        movedBelt && patch.beltSlug
+          ? `Movimento atualizado e movido para ${destinationBelt?.name ?? patch.beltSlug}.`
+          : "Alterações do movimento salvas no banco de dados.";
+
+      const result = await executeDatabaseAction(
+        { type: "update-item", itemId, patch },
+        notice,
+        { showTopError: false },
+      );
+
+      if (result.ok) {
+        if (movedBelt && patch.beltSlug) {
+          setSelectedBeltSlug(patch.beltSlug);
+          setSelectedItemId(itemId);
+        }
+        return { ok: true };
+      }
+
+      return { ok: false, error: result.error };
+    }
+
     try {
       const next = updateItem(curriculum, itemId, patch);
-      const movedBelt =
-        patch.beltSlug && previousItem && patch.beltSlug !== previousItem.beltSlug;
-
       if (movedBelt && patch.beltSlug) {
         const destinationBelt = next.belts.find((belt) => belt.slug === patch.beltSlug);
         const saved = commitCurriculum(
@@ -469,6 +617,14 @@ export default function GraduationAdminClient({
   }
 
   function handleReorderItem(itemId: string, direction: -1 | 1) {
+    if (persistenceMode === "database") {
+      void executeDatabaseAction(
+        { type: "reorder-item", itemId, direction },
+        "Ordem dos movimentos atualizada.",
+      );
+      return;
+    }
+
     try {
       const next = reorderItem(curriculum, itemId, direction);
       commitCurriculum(next, "Ordem dos movimentos atualizada.");
@@ -479,6 +635,14 @@ export default function GraduationAdminClient({
   }
 
   function handleMoveItemToIndex(itemId: string, targetIndex: number) {
+    if (persistenceMode === "database") {
+      void executeDatabaseAction(
+        { type: "move-item", itemId, targetIndex },
+        "Ordem dos movimentos atualizada.",
+      );
+      return;
+    }
+
     try {
       const next = moveItemToIndex(curriculum, itemId, targetIndex);
       commitCurriculum(next, "Ordem dos movimentos atualizada.");
@@ -490,6 +654,21 @@ export default function GraduationAdminClient({
 
   function handleArchiveItem(itemId: string) {
     const targetItem = curriculum.items.find((entry) => entry.id === itemId);
+
+    if (persistenceMode === "database") {
+      void executeDatabaseAction(
+        { type: "archive-item", itemId },
+        `Movimento "${targetItem?.title ?? ""}" movido para a aba Arquivo.`,
+      ).then((result) => {
+        if (result.ok) {
+          setSelectedItemId(null);
+          setDraggedItemId(null);
+          setDragOverItemId(null);
+        }
+      });
+      return;
+    }
+
     try {
       const next = archiveItem(curriculum, itemId);
       const saved = commitCurriculum(
@@ -509,6 +688,21 @@ export default function GraduationAdminClient({
 
   function handleRestoreItem(itemId: string) {
     const targetItem = curriculum.items.find((entry) => entry.id === itemId);
+
+    if (persistenceMode === "database") {
+      void executeDatabaseAction(
+        { type: "restore-item", itemId },
+        `Movimento "${targetItem?.title ?? ""}" restaurado para a lista ativa.`,
+      ).then((result) => {
+        if (result.ok && targetItem) {
+          setSelectedCategoryId(targetItem.categoryId);
+          setSelectedBeltSlug(targetItem.beltSlug);
+          setSelectedItemId(targetItem.id);
+        }
+      });
+      return;
+    }
+
     try {
       const next = restoreItem(curriculum, itemId);
       const saved = commitCurriculum(
@@ -528,6 +722,15 @@ export default function GraduationAdminClient({
 
   function handlePermanentlyDeleteItem(itemId: string) {
     const targetItem = curriculum.items.find((entry) => entry.id === itemId);
+
+    if (persistenceMode === "database") {
+      void executeDatabaseAction(
+        { type: "delete-item", itemId },
+        `Movimento "${targetItem?.title ?? ""}" excluído definitivamente.`,
+      );
+      return;
+    }
+
     try {
       const next = permanentlyDeleteItem(curriculum, itemId);
       commitCurriculum(
@@ -545,6 +748,29 @@ export default function GraduationAdminClient({
     description: string;
     visible: boolean;
   }): boolean {
+    if (persistenceMode === "database") {
+      if (isSavingRef.current) {
+        return false;
+      }
+      try {
+        const preview = createCategory(curriculum, input);
+        void executeDatabaseAction(
+          {
+            type: "create-category",
+            name: input.name,
+            description: input.description,
+            visible: input.visible,
+          },
+          `Categoria "${preview.category.name}" criada.`,
+        );
+        return true;
+      } catch (error) {
+        setErrorMessage(getErrorMessage(error));
+        setNoticeMessage("");
+        return false;
+      }
+    }
+
     try {
       const result = createCategory(curriculum, input);
       return commitCurriculum(
@@ -562,6 +788,35 @@ export default function GraduationAdminClient({
     categoryId: string,
     patch: { name?: string; description?: string; visible?: boolean },
   ): boolean {
+    if (persistenceMode === "database") {
+      if (isSavingRef.current) {
+        return false;
+      }
+      try {
+        const next = updateCategory(curriculum, categoryId, patch);
+        const updated = next.categories.find((category) => category.id === categoryId);
+        let notice = "Categoria atualizada.";
+        if (
+          patch.visible !== undefined &&
+          patch.name === undefined &&
+          patch.description === undefined
+        ) {
+          notice = patch.visible
+            ? `Categoria "${updated?.name ?? ""}" exibida no público.`
+            : `Categoria "${updated?.name ?? ""}" ocultada do público.`;
+        }
+        void executeDatabaseAction(
+          { type: "update-category", categoryId, patch },
+          notice,
+        );
+        return true;
+      } catch (error) {
+        setErrorMessage(getErrorMessage(error));
+        setNoticeMessage("");
+        return false;
+      }
+    }
+
     try {
       const next = updateCategory(curriculum, categoryId, patch);
       const updated = next.categories.find((category) => category.id === categoryId);
@@ -584,6 +839,14 @@ export default function GraduationAdminClient({
   }
 
   function handleReorderCategory(categoryId: string, direction: -1 | 1) {
+    if (persistenceMode === "database") {
+      void executeDatabaseAction(
+        { type: "reorder-category", categoryId, direction },
+        "Ordem das categorias atualizada.",
+      );
+      return;
+    }
+
     try {
       const next = reorderCategory(curriculum, categoryId, direction);
       commitCurriculum(next, "Ordem das categorias atualizada.");
@@ -594,6 +857,14 @@ export default function GraduationAdminClient({
   }
 
   function handleMoveCategoryToIndex(categoryId: string, targetIndex: number) {
+    if (persistenceMode === "database") {
+      void executeDatabaseAction(
+        { type: "move-category", categoryId, targetIndex },
+        "Ordem das categorias atualizada.",
+      );
+      return;
+    }
+
     try {
       const next = moveCategoryToIndex(curriculum, categoryId, targetIndex);
       commitCurriculum(next, "Ordem das categorias atualizada.");
@@ -605,6 +876,15 @@ export default function GraduationAdminClient({
 
   function handleDeleteCategory(categoryId: string) {
     const target = curriculum.categories.find((category) => category.id === categoryId);
+
+    if (persistenceMode === "database") {
+      void executeDatabaseAction(
+        { type: "delete-category", categoryId },
+        `Categoria "${target?.name ?? ""}" excluída.`,
+      );
+      return;
+    }
+
     try {
       const next = deleteCategory(curriculum, categoryId);
       commitCurriculum(
@@ -618,6 +898,24 @@ export default function GraduationAdminClient({
   }
 
   function handleCreateDan(input: { name: string; grade: string }): boolean {
+    if (persistenceMode === "database") {
+      if (isSavingRef.current) {
+        return false;
+      }
+      try {
+        const preview = createDanBelt(curriculum, input);
+        void executeDatabaseAction(
+          { type: "create-dan", name: input.name, grade: input.grade },
+          `Graduação "${preview.belt.name}" criada e pronta para receber movimentos.`,
+        );
+        return true;
+      } catch (error) {
+        setErrorMessage(getErrorMessage(error));
+        setNoticeMessage("");
+        return false;
+      }
+    }
+
     try {
       const result = createDanBelt(curriculum, input);
       return commitCurriculum(
@@ -635,6 +933,24 @@ export default function GraduationAdminClient({
     beltSlug: BeltSlug,
     patch: { name?: string; grade?: string },
   ): boolean {
+    if (persistenceMode === "database") {
+      if (isSavingRef.current) {
+        return false;
+      }
+      try {
+        updateDanBelt(curriculum, beltSlug, patch);
+        void executeDatabaseAction(
+          { type: "update-dan", beltSlug, patch },
+          "Informações do Dan atualizadas.",
+        );
+        return true;
+      } catch (error) {
+        setErrorMessage(getErrorMessage(error));
+        setNoticeMessage("");
+        return false;
+      }
+    }
+
     try {
       const next = updateDanBelt(curriculum, beltSlug, patch);
       return commitCurriculum(next, "Informações do Dan atualizadas.").ok;
@@ -647,6 +963,15 @@ export default function GraduationAdminClient({
 
   function handleDeleteDan(beltSlug: BeltSlug) {
     const target = curriculum.belts.find((belt) => belt.slug === beltSlug);
+
+    if (persistenceMode === "database") {
+      void executeDatabaseAction(
+        { type: "delete-dan", beltSlug },
+        `Graduação "${target?.name ?? ""}" excluída.`,
+      );
+      return;
+    }
+
     try {
       const next = deleteDanBelt(curriculum, beltSlug);
       commitCurriculum(next, `Graduação "${target?.name ?? ""}" excluída.`);
@@ -657,6 +982,11 @@ export default function GraduationAdminClient({
   }
 
   function handleConfirmReset() {
+    if (persistenceMode !== "local") {
+      setResetDialogOpen(false);
+      return;
+    }
+
     isLocalWriteRef.current = true;
     let restored: GraduationCurriculum;
     try {
@@ -677,6 +1007,10 @@ export default function GraduationAdminClient({
   }
 
   function handleItemDragStart(event: DragEvent<HTMLLIElement>, itemId: string) {
+    if (isSavingRef.current) {
+      event.preventDefault();
+      return;
+    }
     setDraggedItemId(itemId);
     event.dataTransfer.effectAllowed = "move";
     event.dataTransfer.setData("text/plain", itemId);
@@ -705,7 +1039,7 @@ export default function GraduationAdminClient({
     const sourceId = draggedItemId ?? event.dataTransfer.getData("text/plain");
     setDraggedItemId(null);
     setDragOverItemId(null);
-    if (!sourceId || sourceId === targetItemId) {
+    if (isSavingRef.current || !sourceId || sourceId === targetItemId) {
       return;
     }
     if (!bucketItems.some((item) => item.id === sourceId)) {
@@ -728,31 +1062,65 @@ export default function GraduationAdminClient({
 
   return (
     <div className="min-h-screen bg-surface text-ink">
-      <div className="border-b border-amber-300 bg-amber-50 px-4 py-2.5 text-amber-950 sm:px-8">
-        <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-3">
-          <p className="font-sans text-xs font-medium leading-relaxed sm:text-sm">
-            Prévia interativa local: alterações salvas neste navegador até conectarmos o banco.
-          </p>
-          <div className="flex flex-wrap items-center gap-2">
-            <Link
-              href="/graduacao"
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-amber-400/80 bg-white px-3 py-1 font-sans text-xs font-semibold text-amber-950 transition hover:bg-amber-100/70"
-            >
-              <span>Abrir /graduacao</span>
-              <ExternalLinkIcon />
-            </Link>
-            <button
-              type="button"
-              onClick={() => setResetDialogOpen(true)}
-              className="inline-flex min-h-8 items-center rounded-lg border border-amber-400/80 bg-amber-100/70 px-3 py-1 font-sans text-xs font-semibold text-amber-950 transition hover:bg-amber-200/70"
-            >
-              Restaurar dados iniciais
-            </button>
+      {persistenceMode === "database" ? (
+        <div className="border-b border-line bg-surface px-4 py-2.5 text-ink sm:px-8">
+          <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-3">
+              <p className="font-sans text-xs font-medium leading-relaxed text-muted sm:text-sm">
+                Conectado ao banco de dados Neon. Todas as alterações entram no ar
+                imediatamente em /graduacao.
+              </p>
+              {isSaving ? (
+                <span
+                  role="status"
+                  aria-live="polite"
+                  className="inline-flex items-center rounded-full border border-navy-light/30 bg-white px-2.5 py-0.5 font-sans text-xs font-semibold text-navy-deep"
+                >
+                  Salvando...
+                </span>
+              ) : null}
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Link
+                href="/graduacao"
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-line bg-white px-3 py-1 font-sans text-xs font-semibold text-navy-deep transition hover:border-navy-light hover:bg-paper"
+              >
+                <span>Abrir /graduacao</span>
+                <ExternalLinkIcon />
+              </Link>
+            </div>
           </div>
         </div>
-      </div>
+      ) : (
+        <div className="border-b border-amber-300 bg-amber-50 px-4 py-2.5 text-amber-950 sm:px-8">
+          <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-3">
+            <p className="font-sans text-xs font-medium leading-relaxed sm:text-sm">
+              Modo local (DATABASE_URL não configurada): alterações salvas apenas neste
+              navegador.
+            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              <Link
+                href="/graduacao"
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-amber-400/80 bg-white px-3 py-1 font-sans text-xs font-semibold text-amber-950 transition hover:bg-amber-100/70"
+              >
+                <span>Abrir /graduacao</span>
+                <ExternalLinkIcon />
+              </Link>
+              <button
+                type="button"
+                onClick={() => setResetDialogOpen(true)}
+                className="inline-flex min-h-8 items-center rounded-lg border border-amber-400/80 bg-amber-100/70 px-3 py-1 font-sans text-xs font-semibold text-amber-950 transition hover:bg-amber-200/70"
+              >
+                Restaurar dados iniciais
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <header className="border-b border-white/10 bg-navy-deep px-4 py-4 text-paper sm:px-8">
         <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-4">
@@ -816,6 +1184,23 @@ export default function GraduationAdminClient({
             })}
           </div>
         </div>
+
+        {sessionExpired ? (
+          <div
+            role="alert"
+            className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-red/40 bg-red/5 px-4 py-3.5 text-red-deep shadow-xs"
+          >
+            <p className="font-sans text-sm font-medium">
+              Sua sessão administrativa expirou. Entre novamente para continuar salvando.
+            </p>
+            <Link
+              href="/admin/login"
+              className="inline-flex min-h-9 shrink-0 items-center justify-center rounded-xl bg-navy-deep px-4 py-2 font-sans text-xs font-semibold text-paper transition-colors hover:bg-navy-light"
+            >
+              Entrar novamente
+            </Link>
+          </div>
+        ) : null}
 
         {errorMessage ? (
           <div
@@ -971,7 +1356,7 @@ export default function GraduationAdminClient({
                 </div>
 
                 <form
-                  onSubmit={handleQuickAddSubmit}
+                  onSubmit={(event) => void handleQuickAddSubmit(event)}
                   className="mt-4 flex flex-col gap-2.5 sm:flex-row"
                 >
                   <label htmlFor="quick-add-movement" className="sr-only">
@@ -983,15 +1368,17 @@ export default function GraduationAdminClient({
                     value={quickAddTitle}
                     onChange={(event) => setQuickAddTitle(event.target.value)}
                     placeholder="Novo movimento nesta faixa e categoria"
-                    disabled={!effectiveCategory || !effectiveBelt}
+                    disabled={isSaving || !effectiveCategory || !effectiveBelt}
                     className={inputClass}
                   />
                   <button
                     type="submit"
-                    disabled={!quickAddTitle.trim() || !effectiveCategory || !effectiveBelt}
+                    disabled={
+                      isSaving || !quickAddTitle.trim() || !effectiveCategory || !effectiveBelt
+                    }
                     className={`${buttonPrimary} shrink-0`}
                   >
-                    Adicionar
+                    {isSaving ? "Salvando..." : "Adicionar"}
                   </button>
                 </form>
 
@@ -1022,7 +1409,7 @@ export default function GraduationAdminClient({
                           return (
                             <li
                               key={item.id}
-                              draggable
+                              draggable={!isSaving}
                               onDragStart={(event) => handleItemDragStart(event, item.id)}
                               onDragOver={(event) => handleItemDragOver(event, item.id)}
                               onDragLeave={(event) => handleItemDragLeave(event, item.id)}
@@ -1102,7 +1489,7 @@ export default function GraduationAdminClient({
                                     event.stopPropagation();
                                     handleReorderItem(item.id, -1);
                                   }}
-                                  disabled={index === 0}
+                                  disabled={isSaving || index === 0}
                                   aria-label={`Subir movimento ${item.title}`}
                                   title="Subir movimento"
                                   className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-line bg-white text-ink transition hover:border-navy-light hover:bg-surface disabled:cursor-not-allowed disabled:opacity-35"
@@ -1115,7 +1502,7 @@ export default function GraduationAdminClient({
                                     event.stopPropagation();
                                     handleReorderItem(item.id, 1);
                                   }}
-                                  disabled={index === bucketItems.length - 1}
+                                  disabled={isSaving || index === bucketItems.length - 1}
                                   aria-label={`Descer movimento ${item.title}`}
                                   title="Descer movimento"
                                   className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-line bg-white text-ink transition hover:border-navy-light hover:bg-surface disabled:cursor-not-allowed disabled:opacity-35"
@@ -1136,6 +1523,9 @@ export default function GraduationAdminClient({
                 item={effectiveSelectedItem}
                 belts={sortedBelts}
                 categoryName={effectiveCategory?.name ?? "Categoria"}
+                persistenceMode={persistenceMode}
+                blobConfigured={isBlobConfigured}
+                isSaving={isSaving}
                 syncRevision={syncRevision}
                 onSave={handleSaveItem}
                 onArchive={handleArchiveItem}
@@ -1173,51 +1563,53 @@ export default function GraduationAdminClient({
         </div>
       </main>
 
-      <dialog
-        ref={resetDialogRef}
-        onCancel={(event) => {
-          event.preventDefault();
-          setResetDialogOpen(false);
-        }}
-        onClick={(event) => {
-          if (event.target === event.currentTarget) {
+      {persistenceMode === "local" ? (
+        <dialog
+          ref={resetDialogRef}
+          onCancel={(event) => {
+            event.preventDefault();
             setResetDialogOpen(false);
-          }
-        }}
-        className="m-auto w-full max-w-md rounded-2xl border border-line bg-white p-0 text-ink shadow-xl backdrop:bg-navy-deep/70 backdrop:backdrop-blur-xs"
-      >
-        {resetDialogOpen ? (
-          <div className="p-6">
-            <p className="font-sans text-[11px] font-semibold uppercase tracking-[0.16em] text-red">
-              Prévia local
-            </p>
-            <h2 className="mt-1.5 font-display text-lg text-ink">
-              Restaurar dados iniciais?
-            </h2>
-            <p className="mt-2 font-sans text-sm leading-relaxed text-muted">
-              Todas as alterações salvas neste navegador serão substituídas pelo conteúdo
-              inicial do currículo de graduação.
-            </p>
+          }}
+          onClick={(event) => {
+            if (event.target === event.currentTarget) {
+              setResetDialogOpen(false);
+            }
+          }}
+          className="m-auto w-full max-w-md rounded-2xl border border-line bg-white p-0 text-ink shadow-xl backdrop:bg-navy-deep/70 backdrop:backdrop-blur-xs"
+        >
+          {resetDialogOpen ? (
+            <div className="p-6">
+              <p className="font-sans text-[11px] font-semibold uppercase tracking-[0.16em] text-red">
+                Modo local
+              </p>
+              <h2 className="mt-1.5 font-display text-lg text-ink">
+                Restaurar dados iniciais?
+              </h2>
+              <p className="mt-2 font-sans text-sm leading-relaxed text-muted">
+                Todas as alterações salvas neste navegador serão substituídas pelo conteúdo
+                inicial do currículo de graduação.
+              </p>
 
-            <div className="mt-6 flex flex-wrap justify-end gap-2.5">
-              <button
-                type="button"
-                onClick={() => setResetDialogOpen(false)}
-                className={buttonSecondary}
-              >
-                Cancelar
-              </button>
-              <button
-                type="button"
-                onClick={handleConfirmReset}
-                className="inline-flex min-h-9 items-center justify-center rounded-xl bg-red-deep px-4 py-2 font-sans text-xs font-semibold text-paper transition-colors hover:bg-red"
-              >
-                Restaurar dados iniciais
-              </button>
+              <div className="mt-6 flex flex-wrap justify-end gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setResetDialogOpen(false)}
+                  className={buttonSecondary}
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  onClick={handleConfirmReset}
+                  className="inline-flex min-h-9 items-center justify-center rounded-xl bg-red-deep px-4 py-2 font-sans text-xs font-semibold text-paper transition-colors hover:bg-red"
+                >
+                  Restaurar dados iniciais
+                </button>
+              </div>
             </div>
-          </div>
-        ) : null}
-      </dialog>
+          ) : null}
+        </dialog>
+      ) : null}
     </div>
   );
 }

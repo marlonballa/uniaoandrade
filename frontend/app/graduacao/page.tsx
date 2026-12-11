@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
+import { connection } from "next/server";
 import Footer from "@/components/Footer";
 import Header from "@/components/Header";
 import GraduationHub, { type StudyMode } from "@/components/graduation/GraduationHub";
-import { buildInitialGraduationCurriculum } from "@/lib/graduation/seed-server";
+import { getPublicGraduationCurriculum } from "@/lib/graduation/db";
 import { getRoute } from "@/lib/routes";
 
 const route = getRoute("/graduacao");
@@ -18,8 +19,11 @@ type PageProps = {
 };
 
 export default async function GraduacaoPage({ searchParams }: PageProps) {
-  const params = await searchParams;
-  const initialCurriculum = buildInitialGraduationCurriculum();
+  await connection();
+  const [params, { curriculum, persistenceMode }] = await Promise.all([
+    searchParams,
+    getPublicGraduationCurriculum(),
+  ]);
   const initialMode: StudyMode = params.modo === "categoria" ? "category" : "belt";
   const initialBeltSlug = typeof params.faixa === "string" ? params.faixa : undefined;
   const initialCategorySlug =
@@ -30,7 +34,8 @@ export default async function GraduacaoPage({ searchParams }: PageProps) {
       <Header />
       <GraduationHub
         key={`${initialMode}:${initialBeltSlug ?? ""}:${initialCategorySlug ?? ""}`}
-        initialCurriculum={initialCurriculum}
+        initialCurriculum={curriculum}
+        persistenceMode={persistenceMode}
         initialBeltSlug={initialBeltSlug}
         initialMode={initialMode}
         initialCategorySlug={initialCategorySlug}

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import { STUDY_CHECKLIST_STORAGE_KEY } from "@/lib/graduation/constants";
+import type { GraduationPersistenceMode } from "@/lib/graduation/db";
 import {
   buildCategoryProgressionView,
   buildCumulativeExamView,
@@ -27,6 +28,7 @@ export type StudyMode = "belt" | "category";
 
 export type GraduationHubProps = {
   initialCurriculum: GraduationCurriculum;
+  persistenceMode?: GraduationPersistenceMode;
   initialBeltSlug?: string;
   initialMode?: StudyMode;
   initialCategorySlug?: string;
@@ -329,11 +331,15 @@ function StudyItemRow({
 
 export default function GraduationHub({
   initialCurriculum,
+  persistenceMode = "database",
   initialBeltSlug,
   initialMode = "belt",
   initialCategorySlug,
 }: GraduationHubProps) {
-  const [curriculum, setCurriculum] = useState<GraduationCurriculum>(initialCurriculum);
+  const [localCurriculum, setLocalCurriculum] =
+    useState<GraduationCurriculum>(initialCurriculum);
+  const curriculum =
+    persistenceMode === "database" ? initialCurriculum : localCurriculum;
   const [checkedIds, setCheckedIds] = useState<string[]>([]);
   const [mode, setMode] = useState<StudyMode>(initialMode);
   const [selectedBeltSlug, setSelectedBeltSlug] = useState<BeltSlug>(
@@ -360,17 +366,22 @@ export default function GraduationHub({
 
     const hydrateFromStorage = () => {
       if (!active) return;
-      setCurriculum(loadStoredCurriculum(initialCurriculum));
+      if (persistenceMode === "local") {
+        setLocalCurriculum(loadStoredCurriculum(initialCurriculum));
+      }
       setCheckedIds(loadStudyChecklist());
     };
 
     queueMicrotask(hydrateFromStorage);
 
-    const unsubscribe = subscribeCurriculumChanges(initialCurriculum, (next) => {
-      if (active) {
-        setCurriculum(next);
-      }
-    });
+    const unsubscribe =
+      persistenceMode === "local"
+        ? subscribeCurriculumChanges(initialCurriculum, (next) => {
+            if (active) {
+              setLocalCurriculum(next);
+            }
+          })
+        : () => {};
 
     const handleChecklistStorage = (event: StorageEvent) => {
       if (event.key === STUDY_CHECKLIST_STORAGE_KEY || event.key === null) {
@@ -386,7 +397,7 @@ export default function GraduationHub({
       unsubscribe();
       window.removeEventListener("storage", handleChecklistStorage);
     };
-  }, [initialCurriculum]);
+  }, [initialCurriculum, persistenceMode]);
 
   const sortedBelts = useMemo(
     () => [...curriculum.belts].sort((left, right) => left.order - right.order),

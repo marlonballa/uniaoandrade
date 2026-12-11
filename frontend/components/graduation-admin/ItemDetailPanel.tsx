@@ -9,8 +9,18 @@ import {
   type FormEvent,
 } from "react";
 import { ImageLightboxModal, YouTubeEmbedModal } from "@/components/graduation/MediaModals";
+import {
+  GraduationApiError,
+  uploadGraduationImage,
+  validateUploadImageFile,
+} from "@/lib/graduation/api-client";
 import { MAX_LOCAL_IMAGE_BYTES } from "@/lib/graduation/constants";
-import { extractYouTubeVideoId } from "@/lib/graduation/rules";
+import type { GraduationPersistenceMode } from "@/lib/graduation/db";
+import {
+  extractYouTubeVideoId,
+  GraduationValidationError,
+  validatePersistedImageUrl,
+} from "@/lib/graduation/rules";
 import { validateLocalImageSize } from "@/lib/graduation/storage";
 import type {
   BeltSlug,
@@ -35,9 +45,12 @@ type ItemDetailPanelProps = {
   item: GraduationItem | null;
   belts: readonly GraduationBelt[];
   categoryName: string;
+  persistenceMode: GraduationPersistenceMode;
+  blobConfigured: boolean;
+  isSaving?: boolean;
   syncRevision?: number;
-  onSave: (itemId: string, patch: ItemUpdatePatch) => ItemSaveResult;
-  onArchive: (itemId: string) => void;
+  onSave: (itemId: string, patch: ItemUpdatePatch) => ItemSaveResult | Promise<ItemSaveResult>;
+  onArchive: (itemId: string) => void | Promise<void>;
 };
 
 const inputClass =
@@ -45,9 +58,9 @@ const inputClass =
 const buttonPrimary =
   "inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-navy-deep px-4 py-2.5 font-sans text-sm font-semibold text-paper transition-colors hover:bg-navy-light disabled:cursor-not-allowed disabled:opacity-45";
 const buttonSecondary =
-  "inline-flex min-h-9 items-center justify-center gap-1.5 rounded-xl border border-line bg-white px-3 py-2 font-sans text-xs font-semibold text-ink transition-colors hover:border-navy-light hover:bg-surface";
+  "inline-flex min-h-9 items-center justify-center gap-1.5 rounded-xl border border-line bg-white px-3 py-2 font-sans text-xs font-semibold text-ink transition-colors hover:border-navy-light hover:bg-surface disabled:cursor-not-allowed disabled:opacity-45";
 const buttonDangerOutline =
-  "inline-flex min-h-9 items-center justify-center gap-1.5 rounded-xl border border-red/30 bg-white px-3 py-2 font-sans text-xs font-semibold text-red-deep transition-colors hover:border-red hover:bg-red/5";
+  "inline-flex min-h-9 items-center justify-center gap-1.5 rounded-xl border border-red/30 bg-white px-3 py-2 font-sans text-xs font-semibold text-red-deep transition-colors hover:border-red hover:bg-red/5 disabled:cursor-not-allowed disabled:opacity-45";
 
 function PlayIcon() {
   return (
@@ -94,14 +107,20 @@ type ItemDetailFormProps = {
   item: GraduationItem;
   belts: readonly GraduationBelt[];
   categoryName: string;
-  onSave: (itemId: string, patch: ItemUpdatePatch) => ItemSaveResult;
-  onArchive: (itemId: string) => void;
+  persistenceMode: GraduationPersistenceMode;
+  blobConfigured: boolean;
+  isSaving: boolean;
+  onSave: (itemId: string, patch: ItemUpdatePatch) => ItemSaveResult | Promise<ItemSaveResult>;
+  onArchive: (itemId: string) => void | Promise<void>;
 };
 
 function ItemDetailForm({
   item,
   belts,
   categoryName,
+  persistenceMode,
+  blobConfigured,
+  isSaving,
   onSave,
   onArchive,
 }: ItemDetailFormProps) {
@@ -115,9 +134,13 @@ function ItemDetailForm({
   const [imageAlt, setImageAlt] = useState(item.imageAlt ?? "");
   const [imageError, setImageError] = useState("");
   const [saveError, setSaveError] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isUploadingImage, setIsUploadingImage] = useState(false);
   const [videoPreviewOpen, setVideoPreviewOpen] = useState(false);
   const [imagePreviewOpen, setImagePreviewOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const formBusy = isSaving || isSubmitting || isUploadingImage;
 
   const sortedBelts = useMemo(
     () => [...belts].sort((left, right) => left.order - right.order),
@@ -134,8 +157,11 @@ function ItemDetailForm({
       ? "Link ou código do YouTube inválido. Cole um endereço válido do YouTube ou o código de 11 caracteres."
       : "";
 
-  const isLocalDataImage = imageUrl.startsWith("data:image/");
-  const canPreviewImage = isPreviewableImageSource(imageUrl);
+  const isLocalDataImage =
+    persistenceMode === "local" && imageUrl.startsWith("data:image/");
+  const canPreviewImage =
+    isPreviewableImageSource(imageUrl) &&
+    !(persistenceMode === "database" && imageUrl.trim().toLowerCase().startsWith("data:"));
   const maxImageKb = Math.round(MAX_LOCAL_IMAGE_BYTES / 1024);
 
   const normalizedDraftVideoId = parsedVideoId;
@@ -164,75 +190,180 @@ function ItemDetailForm({
     setImagePreviewOpen(false);
   }, []);
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!title.trim() || videoValidationError) {
+    if (formBusy || !title.trim() || videoValidationError) {
       return;
     }
 
-    const result = onSave(item.id, {
-      title: title.trim(),
-      subtitle: subtitle.trim(),
-      beltSlug,
-      notes: notes.trim(),
-      videoId: normalizedDraftVideoId,
-      videoTitle: normalizedDraftVideoTitle,
-      imageUrl: normalizedDraftImageUrl,
-      imageAlt: normalizedDraftImageAlt,
-    });
-
-    if (result.ok) {
-      setTitle(title.trim());
-      setSubtitle(subtitle.trim());
-      setNotes(notes.trim());
-      setVideoInput(normalizedDraftVideoId ?? "");
-      setVideoTitle(normalizedDraftVideoTitle ?? "");
-      setImageUrl(normalizedDraftImageUrl ?? "");
-      setImageAlt(normalizedDraftImageAlt ?? "");
-      setImageError("");
-      setSaveError("");
-    } else {
-      setSaveError(result.error);
-    }
-  }
-
-  function handleRemoveVideo() {
-    setSaveError("");
-    setVideoInput("");
-    setVideoTitle("");
-    setVideoPreviewOpen(false);
-    if (item.videoId !== null || item.videoTitle !== null) {
-      const result = onSave(item.id, { videoId: null, videoTitle: null });
-      if (!result.ok) {
-        setSaveError(result.error);
+    let validatedImageUrl = normalizedDraftImageUrl;
+    if (persistenceMode === "database") {
+      try {
+        validatedImageUrl = validatePersistedImageUrl(normalizedDraftImageUrl);
+      } catch (error) {
+        const message =
+          error instanceof GraduationValidationError
+            ? error.message
+            : "Endereço de imagem inválido. Use um link começando com https://, http:// ou /.";
+        setSaveError(message);
+        return;
       }
     }
+
+    const validatedImageAlt =
+      validatedImageUrl && imageAlt.trim() ? imageAlt.trim() : null;
+
+    setIsSubmitting(true);
+    try {
+      const result = await onSave(item.id, {
+        title: title.trim(),
+        subtitle: subtitle.trim(),
+        beltSlug,
+        notes: notes.trim(),
+        videoId: normalizedDraftVideoId,
+        videoTitle: normalizedDraftVideoTitle,
+        imageUrl: validatedImageUrl,
+        imageAlt: validatedImageAlt,
+      });
+
+      if (result.ok) {
+        setTitle(title.trim());
+        setSubtitle(subtitle.trim());
+        setNotes(notes.trim());
+        setVideoInput(normalizedDraftVideoId ?? "");
+        setVideoTitle(normalizedDraftVideoTitle ?? "");
+        setImageUrl(validatedImageUrl ?? "");
+        setImageAlt(validatedImageAlt ?? "");
+        setImageError("");
+        setSaveError("");
+      } else {
+        setSaveError(result.error);
+      }
+    } catch (error) {
+      setSaveError(
+        error instanceof Error && error.message
+          ? error.message
+          : "Não foi possível salvar as alterações do item.",
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
   }
 
-  function handleRemoveImage() {
+  async function handleRemoveVideo() {
+    if (formBusy) {
+      return;
+    }
     setSaveError("");
-    setImageUrl("");
-    setImageAlt("");
+    setVideoPreviewOpen(false);
+    if (item.videoId !== null || item.videoTitle !== null) {
+      setIsSubmitting(true);
+      try {
+        const result = await onSave(item.id, { videoId: null, videoTitle: null });
+        if (result.ok) {
+          setVideoInput("");
+          setVideoTitle("");
+        } else {
+          setSaveError(result.error);
+        }
+      } catch (error) {
+        setSaveError(
+          error instanceof Error && error.message
+            ? error.message
+            : "Não foi possível remover o vídeo.",
+        );
+      } finally {
+        setIsSubmitting(false);
+      }
+      return;
+    }
+    setVideoInput("");
+    setVideoTitle("");
+  }
+
+  async function handleRemoveImage() {
+    if (formBusy) {
+      return;
+    }
+    setSaveError("");
     setImageError("");
     setImagePreviewOpen(false);
+    if (item.imageUrl !== null || item.imageAlt !== null) {
+      setIsSubmitting(true);
+      try {
+        const result = await onSave(item.id, { imageUrl: null, imageAlt: null });
+        if (result.ok) {
+          setImageUrl("");
+          setImageAlt("");
+          if (fileInputRef.current) {
+            fileInputRef.current.value = "";
+          }
+        } else {
+          setSaveError(result.error);
+        }
+      } catch (error) {
+        setSaveError(
+          error instanceof Error && error.message
+            ? error.message
+            : "Não foi possível remover a imagem.",
+        );
+      } finally {
+        setIsSubmitting(false);
+      }
+      return;
+    }
+    setImageUrl("");
+    setImageAlt("");
     if (fileInputRef.current) {
       fileInputRef.current.value = "";
     }
-    if (item.imageUrl !== null || item.imageAlt !== null) {
-      const result = onSave(item.id, { imageUrl: null, imageAlt: null });
-      if (!result.ok) {
-        setSaveError(result.error);
-      }
-    }
   }
 
-  function handleImageFileChange(event: ChangeEvent<HTMLInputElement>) {
+  async function handleImageFileChange(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     if (!file) {
       return;
     }
 
     setSaveError("");
+
+    if (persistenceMode === "database") {
+      if (!blobConfigured) {
+        event.target.value = "";
+        return;
+      }
+
+      const validation = validateUploadImageFile(file);
+      if (!validation.ok) {
+        setImageError(validation.error);
+        event.target.value = "";
+        return;
+      }
+
+      setIsUploadingImage(true);
+      setImageError("");
+      try {
+        const uploadedUrl = await uploadGraduationImage(file);
+        setImageUrl(uploadedUrl);
+        if (!imageAlt.trim()) {
+          setImageAlt(title.trim() || item.title);
+        }
+      } catch (error) {
+        const message =
+          error instanceof GraduationApiError
+            ? error.message
+            : error instanceof Error && error.message
+              ? error.message
+              : "Não foi possível enviar a imagem. Tente novamente ou cole um link externo.";
+        setImageError(message);
+      } finally {
+        setIsUploadingImage(false);
+        if (fileInputRef.current) {
+          fileInputRef.current.value = "";
+        }
+      }
+      return;
+    }
 
     if (!file.type.startsWith("image/")) {
       setImageError("Selecione um arquivo de imagem válido (JPG, PNG ou WebP).");
@@ -455,7 +586,8 @@ function ItemDetailForm({
                 </button>
                 <button
                   type="button"
-                  onClick={handleRemoveVideo}
+                  disabled={formBusy}
+                  onClick={() => void handleRemoveVideo()}
                   className={buttonDangerOutline}
                 >
                   Remover vídeo
@@ -475,7 +607,7 @@ function ItemDetailForm({
               htmlFor="item-detail-image-url"
               className="block font-sans text-[11px] font-semibold text-muted"
             >
-              Endereço da imagem (https://...)
+              Endereço da imagem (https://... ou /...)
             </label>
             {isLocalDataImage ? (
               <div className="mt-1 flex items-center justify-between gap-2 rounded-xl border border-line bg-white px-3 py-2 font-sans text-xs text-ink">
@@ -484,7 +616,11 @@ function ItemDetailForm({
                   type="button"
                   onClick={() => {
                     setImageUrl("");
+                    setImageError("");
                     setSaveError("");
+                    if (fileInputRef.current) {
+                      fileInputRef.current.value = "";
+                    }
                   }}
                   className="shrink-0 font-semibold text-navy-light underline underline-offset-2 hover:text-navy-deep"
                 >
@@ -509,21 +645,46 @@ function ItemDetailForm({
           </div>
 
           <div>
-            <input
-              ref={fileInputRef}
-              id="item-detail-image-file"
-              type="file"
-              accept="image/*"
-              onChange={handleImageFileChange}
-              className="sr-only"
-            />
-            <label
-              htmlFor="item-detail-image-file"
-              className="inline-flex min-h-9 cursor-pointer items-center gap-2 rounded-xl border border-dashed border-navy-light/50 bg-white px-3.5 py-2 font-sans text-xs font-semibold text-navy-deep transition hover:border-navy-deep hover:bg-surface"
-            >
-              <UploadIcon />
-              <span>Enviar arquivo local (até {maxImageKb} KB)</span>
-            </label>
+            {persistenceMode === "database" && !blobConfigured ? (
+              <p className="font-sans text-xs leading-relaxed text-muted">
+                Cole acima o link público da imagem (https://... ou /...). O envio direto de
+                arquivos é ativado ao configurar o Vercel Blob.
+              </p>
+            ) : (
+              <>
+                <input
+                  ref={fileInputRef}
+                  id="item-detail-image-file"
+                  type="file"
+                  accept={
+                    persistenceMode === "database"
+                      ? "image/jpeg,image/png,image/webp,image/avif"
+                      : "image/*"
+                  }
+                  disabled={formBusy}
+                  onChange={(event) => void handleImageFileChange(event)}
+                  className="sr-only"
+                />
+                <label
+                  htmlFor="item-detail-image-file"
+                  aria-disabled={formBusy || undefined}
+                  className={`inline-flex min-h-9 items-center gap-2 rounded-xl border border-dashed border-navy-light/50 bg-white px-3.5 py-2 font-sans text-xs font-semibold text-navy-deep transition ${
+                    formBusy
+                      ? "pointer-events-none cursor-not-allowed opacity-50"
+                      : "cursor-pointer hover:border-navy-deep hover:bg-surface"
+                  }`}
+                >
+                  <UploadIcon />
+                  <span>
+                    {isUploadingImage
+                      ? "Enviando imagem..."
+                      : persistenceMode === "database"
+                        ? "Enviar imagem (até 5 MB)"
+                        : `Enviar arquivo local (até ${maxImageKb} KB)`}
+                  </span>
+                </label>
+              </>
+            )}
             {imageError ? (
               <p role="alert" className="mt-1.5 font-sans text-xs text-red-deep">
                 {imageError}
@@ -576,7 +737,8 @@ function ItemDetailForm({
                 </button>
                 <button
                   type="button"
-                  onClick={handleRemoveImage}
+                  disabled={formBusy}
+                  onClick={() => void handleRemoveImage()}
                   className={buttonDangerOutline}
                 >
                   Remover imagem
@@ -597,10 +759,10 @@ function ItemDetailForm({
 
         <button
           type="submit"
-          disabled={!isDirty || !title.trim() || Boolean(videoValidationError)}
+          disabled={formBusy || !isDirty || !title.trim() || Boolean(videoValidationError)}
           className={buttonPrimary}
         >
-          Salvar alterações do item
+          {isSubmitting || isSaving ? "Salvando alterações..." : "Salvar alterações do item"}
         </button>
       </form>
 
@@ -611,7 +773,8 @@ function ItemDetailForm({
         </p>
         <button
           type="button"
-          onClick={() => onArchive(item.id)}
+          disabled={formBusy}
+          onClick={() => void onArchive(item.id)}
           className={`${buttonDangerOutline} mt-2.5 w-full`}
         >
           Arquivar movimento
@@ -641,6 +804,9 @@ export default function ItemDetailPanel({
   item,
   belts,
   categoryName,
+  persistenceMode,
+  blobConfigured,
+  isSaving = false,
   syncRevision = 0,
   onSave,
   onArchive,
@@ -664,6 +830,9 @@ export default function ItemDetailPanel({
       item={item}
       belts={belts}
       categoryName={categoryName}
+      persistenceMode={persistenceMode}
+      blobConfigured={blobConfigured}
+      isSaving={isSaving}
       onSave={onSave}
       onArchive={onArchive}
     />

@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
-import BlogDonjakEditor from "@/components/blog-admin/BlogDonjakEditor";
+import { permanentRedirect } from "next/navigation";
 
 export const metadata: Metadata = {
-  title: "Editor do blog | União Andrade",
+  title: "Editor do blog",
   robots: { index: false, follow: false },
 };
 
 export default function BlogAdminPage() {
-  return <BlogDonjakEditor />;
+  permanentRedirect("/admin/graduacao");
 }
