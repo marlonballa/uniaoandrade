@@ -45,7 +45,10 @@ import type {
 import ArchiveTab from "./ArchiveTab";
 import CategoryManagerTab from "./CategoryManagerTab";
 import DanManagerTab from "./DanManagerTab";
-import ItemDetailPanel, { type ItemUpdatePatch } from "./ItemDetailPanel";
+import ItemDetailPanel, {
+  type ItemSaveResult,
+  type ItemUpdatePatch,
+} from "./ItemDetailPanel";
 
 type AdminTab = "editor" | "categories" | "belts" | "archive";
 
@@ -356,16 +359,29 @@ export default function GraduationAdminClient({
   }, [bucketItems, selectedItemId]);
 
   const commitCurriculum = useCallback(
-    (next: GraduationCurriculum, notice: string) => {
-      setCurriculum(next);
+    (
+      next: GraduationCurriculum,
+      notice: string,
+      options?: { showTopError?: boolean },
+    ): ItemSaveResult => {
       isLocalWriteRef.current = true;
+      let result: ItemSaveResult;
       try {
-        saveStoredCurriculum(next);
+        result = saveStoredCurriculum(next);
       } finally {
         isLocalWriteRef.current = false;
       }
+
+      if (!result.ok) {
+        setErrorMessage(options?.showTopError === false ? "" : result.error);
+        setNoticeMessage("");
+        return result;
+      }
+
+      setCurriculum(next);
       setErrorMessage("");
       setNoticeMessage(notice);
+      return result;
     },
     [],
   );
@@ -406,19 +422,21 @@ export default function GraduationAdminClient({
         beltSlug: effectiveBelt.slug,
         title: quickAddTitle,
       });
-      commitCurriculum(
+      const saved = commitCurriculum(
         result.curriculum,
         `Movimento "${result.item.title}" adicionado em ${effectiveBelt.name}.`,
       );
-      setSelectedItemId(result.item.id);
-      setQuickAddTitle("");
+      if (saved.ok) {
+        setSelectedItemId(result.item.id);
+        setQuickAddTitle("");
+      }
     } catch (error) {
       setErrorMessage(getErrorMessage(error));
       setNoticeMessage("");
     }
   }
 
-  function handleSaveItem(itemId: string, patch: ItemUpdatePatch): boolean {
+  function handleSaveItem(itemId: string, patch: ItemUpdatePatch): ItemSaveResult {
     const previousItem = curriculum.items.find((entry) => entry.id === itemId);
     try {
       const next = updateItem(curriculum, itemId, patch);
@@ -427,20 +445,26 @@ export default function GraduationAdminClient({
 
       if (movedBelt && patch.beltSlug) {
         const destinationBelt = next.belts.find((belt) => belt.slug === patch.beltSlug);
-        setSelectedBeltSlug(patch.beltSlug);
-        setSelectedItemId(itemId);
-        commitCurriculum(
+        const saved = commitCurriculum(
           next,
           `Movimento atualizado e movido para ${destinationBelt?.name ?? patch.beltSlug}.`,
+          { showTopError: false },
         );
-      } else {
-        commitCurriculum(next, "Alterações do movimento salvas neste navegador.");
+        if (saved.ok) {
+          setSelectedBeltSlug(patch.beltSlug);
+          setSelectedItemId(itemId);
+        }
+        return saved;
       }
-      return true;
+
+      return commitCurriculum(next, "Alterações do movimento salvas neste navegador.", {
+        showTopError: false,
+      });
     } catch (error) {
-      setErrorMessage(getErrorMessage(error));
+      const message = getErrorMessage(error);
+      setErrorMessage("");
       setNoticeMessage("");
-      return false;
+      return { ok: false, error: message };
     }
   }
 
@@ -468,13 +492,15 @@ export default function GraduationAdminClient({
     const targetItem = curriculum.items.find((entry) => entry.id === itemId);
     try {
       const next = archiveItem(curriculum, itemId);
-      setSelectedItemId(null);
-      setDraggedItemId(null);
-      setDragOverItemId(null);
-      commitCurriculum(
+      const saved = commitCurriculum(
         next,
         `Movimento "${targetItem?.title ?? ""}" movido para a aba Arquivo.`,
       );
+      if (saved.ok) {
+        setSelectedItemId(null);
+        setDraggedItemId(null);
+        setDragOverItemId(null);
+      }
     } catch (error) {
       setErrorMessage(getErrorMessage(error));
       setNoticeMessage("");
@@ -485,11 +511,11 @@ export default function GraduationAdminClient({
     const targetItem = curriculum.items.find((entry) => entry.id === itemId);
     try {
       const next = restoreItem(curriculum, itemId);
-      commitCurriculum(
+      const saved = commitCurriculum(
         next,
         `Movimento "${targetItem?.title ?? ""}" restaurado para a lista ativa.`,
       );
-      if (targetItem) {
+      if (saved.ok && targetItem) {
         setSelectedCategoryId(targetItem.categoryId);
         setSelectedBeltSlug(targetItem.beltSlug);
         setSelectedItemId(targetItem.id);
@@ -521,11 +547,10 @@ export default function GraduationAdminClient({
   }): boolean {
     try {
       const result = createCategory(curriculum, input);
-      commitCurriculum(
+      return commitCurriculum(
         result.curriculum,
         `Categoria "${result.category.name}" criada.`,
-      );
-      return true;
+      ).ok;
     } catch (error) {
       setErrorMessage(getErrorMessage(error));
       setNoticeMessage("");
@@ -550,8 +575,7 @@ export default function GraduationAdminClient({
           ? `Categoria "${updated?.name ?? ""}" exibida no público.`
           : `Categoria "${updated?.name ?? ""}" ocultada do público.`;
       }
-      commitCurriculum(next, notice);
-      return true;
+      return commitCurriculum(next, notice).ok;
     } catch (error) {
       setErrorMessage(getErrorMessage(error));
       setNoticeMessage("");
@@ -596,11 +620,10 @@ export default function GraduationAdminClient({
   function handleCreateDan(input: { name: string; grade: string }): boolean {
     try {
       const result = createDanBelt(curriculum, input);
-      commitCurriculum(
+      return commitCurriculum(
         result.curriculum,
         `Graduação "${result.belt.name}" criada e pronta para receber movimentos.`,
-      );
-      return true;
+      ).ok;
     } catch (error) {
       setErrorMessage(getErrorMessage(error));
       setNoticeMessage("");
@@ -614,8 +637,7 @@ export default function GraduationAdminClient({
   ): boolean {
     try {
       const next = updateDanBelt(curriculum, beltSlug, patch);
-      commitCurriculum(next, "Informações do Dan atualizadas.");
-      return true;
+      return commitCurriculum(next, "Informações do Dan atualizadas.").ok;
     } catch (error) {
       setErrorMessage(getErrorMessage(error));
       setNoticeMessage("");

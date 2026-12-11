@@ -29,6 +29,7 @@ export default async function GraduacaoPage({ searchParams }: PageProps) {
     <>
       <Header />
       <GraduationHub
+        key={`${initialMode}:${initialBeltSlug ?? ""}:${initialCategorySlug ?? ""}`}
         initialCurriculum={initialCurriculum}
         initialBeltSlug={initialBeltSlug}
         initialMode={initialMode}

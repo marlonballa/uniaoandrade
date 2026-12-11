@@ -135,7 +135,7 @@ test("SSR safety: storage helpers handle missing window cleanly without throwing
     const fallback = createFallbackCurriculum();
     assert.equal(GRADUATION_UPDATED_EVENT, "uniao-andrade:graduation-updated");
     assert.deepEqual(loadStoredCurriculum(fallback), fallback);
-    assert.doesNotThrow(() => saveStoredCurriculum(fallback));
+    assert.deepEqual(saveStoredCurriculum(fallback), { ok: true });
     assert.deepEqual(resetStoredCurriculum(fallback), fallback);
     const unsubscribe = subscribeCurriculumChanges(fallback, () => {
       throw new Error("Should not fire in SSR");
@@ -227,7 +227,7 @@ test("saveStoredCurriculum and resetStoredCurriculum persist, dispatch update ev
       events.push(next);
     });
 
-    saveStoredCurriculum(updated);
+    assert.deepEqual(saveStoredCurriculum(updated), { ok: true });
     assert.deepEqual(loadStoredCurriculum(fallback), updated);
     assert.equal(events.length, 1);
     assert.deepEqual(events[0], updated);
@@ -256,7 +256,7 @@ test("saveStoredCurriculum and resetStoredCurriculum persist, dispatch update ev
     assert.equal(events.length, 3);
 
     // resetStoredCurriculum removes storage key, dispatches event, and returns fallback
-    saveStoredCurriculum(updated);
+    assert.deepEqual(saveStoredCurriculum(updated), { ok: true });
     assert.equal(events.length, 4);
     const resetResult = resetStoredCurriculum(fallback);
     assert.deepEqual(resetResult, fallback);
@@ -265,8 +265,36 @@ test("saveStoredCurriculum and resetStoredCurriculum persist, dispatch update ev
     assert.deepEqual(events[4], fallback);
 
     unsubscribe();
-    saveStoredCurriculum(updated);
+    assert.deepEqual(saveStoredCurriculum(updated), { ok: true });
     assert.equal(events.length, 5);
+  });
+});
+
+test("saveStoredCurriculum surfaces QuotaExceededError without dispatching update events", async () => {
+  const fallback = createFallbackCurriculum();
+
+  await withMockWindow(({ mockWindow }) => {
+    const events = [];
+    const unsubscribe = subscribeCurriculumChanges(fallback, (next) => {
+      events.push(next);
+    });
+
+    mockWindow.localStorage.setItem = () => {
+      const error = new Error("Storage quota exceeded");
+      error.name = "QuotaExceededError";
+      throw error;
+    };
+
+    const result = saveStoredCurriculum(fallback);
+    assert.equal(result.ok, false);
+    assert.equal(
+      result.error,
+      "Não foi possível salvar neste navegador porque o limite de armazenamento local foi atingido. Use uma imagem menor ou informe um link externo.",
+    );
+    assert.equal(result.error.includes("\u2014"), false);
+    assert.equal(events.length, 0);
+
+    unsubscribe();
   });
 });
 

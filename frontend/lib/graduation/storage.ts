@@ -141,16 +141,23 @@ export function loadStoredCurriculum(fallback: GraduationCurriculum): Graduation
   }
 }
 
-export function saveStoredCurriculum(curriculum: GraduationCurriculum): void {
+export function saveStoredCurriculum(
+  curriculum: GraduationCurriculum,
+): { ok: true } | { ok: false; error: string } {
   if (typeof window === "undefined") {
-    return;
+    return { ok: true };
   }
 
   try {
     window.localStorage.setItem(GRADUATION_STORAGE_KEY, JSON.stringify(curriculum));
     dispatchCurriculumUpdated();
+    return { ok: true };
   } catch {
-    // Ignore storage quota or private browsing write failures
+    return {
+      ok: false,
+      error:
+        "Não foi possível salvar neste navegador porque o limite de armazenamento local foi atingido. Use uma imagem menor ou informe um link externo.",
+    };
   }
 }
 

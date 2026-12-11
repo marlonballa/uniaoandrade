@@ -29,12 +29,14 @@ export type ItemUpdatePatch = {
   imageAlt?: string | null;
 };
 
+export type ItemSaveResult = { ok: true } | { ok: false; error: string };
+
 type ItemDetailPanelProps = {
   item: GraduationItem | null;
   belts: readonly GraduationBelt[];
   categoryName: string;
   syncRevision?: number;
-  onSave: (itemId: string, patch: ItemUpdatePatch) => boolean;
+  onSave: (itemId: string, patch: ItemUpdatePatch) => ItemSaveResult;
   onArchive: (itemId: string) => void;
 };
 
@@ -92,7 +94,7 @@ type ItemDetailFormProps = {
   item: GraduationItem;
   belts: readonly GraduationBelt[];
   categoryName: string;
-  onSave: (itemId: string, patch: ItemUpdatePatch) => boolean;
+  onSave: (itemId: string, patch: ItemUpdatePatch) => ItemSaveResult;
   onArchive: (itemId: string) => void;
 };
 
@@ -112,6 +114,7 @@ function ItemDetailForm({
   const [imageUrl, setImageUrl] = useState(item.imageUrl ?? "");
   const [imageAlt, setImageAlt] = useState(item.imageAlt ?? "");
   const [imageError, setImageError] = useState("");
+  const [saveError, setSaveError] = useState("");
   const [videoPreviewOpen, setVideoPreviewOpen] = useState(false);
   const [imagePreviewOpen, setImagePreviewOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -167,7 +170,7 @@ function ItemDetailForm({
       return;
     }
 
-    const ok = onSave(item.id, {
+    const result = onSave(item.id, {
       title: title.trim(),
       subtitle: subtitle.trim(),
       beltSlug,
@@ -178,7 +181,7 @@ function ItemDetailForm({
       imageAlt: normalizedDraftImageAlt,
     });
 
-    if (ok) {
+    if (result.ok) {
       setTitle(title.trim());
       setSubtitle(subtitle.trim());
       setNotes(notes.trim());
@@ -187,19 +190,27 @@ function ItemDetailForm({
       setImageUrl(normalizedDraftImageUrl ?? "");
       setImageAlt(normalizedDraftImageAlt ?? "");
       setImageError("");
+      setSaveError("");
+    } else {
+      setSaveError(result.error);
     }
   }
 
   function handleRemoveVideo() {
+    setSaveError("");
     setVideoInput("");
     setVideoTitle("");
     setVideoPreviewOpen(false);
     if (item.videoId !== null || item.videoTitle !== null) {
-      onSave(item.id, { videoId: null, videoTitle: null });
+      const result = onSave(item.id, { videoId: null, videoTitle: null });
+      if (!result.ok) {
+        setSaveError(result.error);
+      }
     }
   }
 
   function handleRemoveImage() {
+    setSaveError("");
     setImageUrl("");
     setImageAlt("");
     setImageError("");
@@ -208,7 +219,10 @@ function ItemDetailForm({
       fileInputRef.current.value = "";
     }
     if (item.imageUrl !== null || item.imageAlt !== null) {
-      onSave(item.id, { imageUrl: null, imageAlt: null });
+      const result = onSave(item.id, { imageUrl: null, imageAlt: null });
+      if (!result.ok) {
+        setSaveError(result.error);
+      }
     }
   }
 
@@ -217,6 +231,8 @@ function ItemDetailForm({
     if (!file) {
       return;
     }
+
+    setSaveError("");
 
     if (!file.type.startsWith("image/")) {
       setImageError("Selecione um arquivo de imagem válido (JPG, PNG ou WebP).");
@@ -287,7 +303,10 @@ function ItemDetailForm({
             type="text"
             required
             value={title}
-            onChange={(event) => setTitle(event.target.value)}
+            onChange={(event) => {
+              setTitle(event.target.value);
+              setSaveError("");
+            }}
             placeholder="Ex.: Ap Kubi Are Maki"
             className={`${inputClass} mt-1.5`}
           />
@@ -309,7 +328,10 @@ function ItemDetailForm({
             id="item-detail-subtitle"
             type="text"
             value={subtitle}
-            onChange={(event) => setSubtitle(event.target.value)}
+            onChange={(event) => {
+              setSubtitle(event.target.value);
+              setSaveError("");
+            }}
             placeholder="Ex.: Base avançada com defesa baixa"
             className={`${inputClass} mt-1.5`}
           />
@@ -325,7 +347,10 @@ function ItemDetailForm({
           <select
             id="item-detail-belt"
             value={beltSlug}
-            onChange={(event) => setBeltSlug(event.target.value)}
+            onChange={(event) => {
+              setBeltSlug(event.target.value);
+              setSaveError("");
+            }}
             className={`${inputClass} mt-1.5`}
           >
             {sortedBelts.map((belt) => (
@@ -350,7 +375,10 @@ function ItemDetailForm({
             id="item-detail-notes"
             rows={3}
             value={notes}
-            onChange={(event) => setNotes(event.target.value)}
+            onChange={(event) => {
+              setNotes(event.target.value);
+              setSaveError("");
+            }}
             placeholder="Pontos de postura, respiração ou lembretes para o exame"
             className={`${inputClass} mt-1.5 resize-y leading-relaxed`}
           />
@@ -372,7 +400,10 @@ function ItemDetailForm({
               id="item-detail-video"
               type="text"
               value={videoInput}
-              onChange={(event) => setVideoInput(event.target.value)}
+              onChange={(event) => {
+                setVideoInput(event.target.value);
+                setSaveError("");
+              }}
               placeholder="https://www.youtube.com/watch?v=..."
               className={`${inputClass} mt-1`}
             />
@@ -394,7 +425,10 @@ function ItemDetailForm({
               id="item-detail-video-title"
               type="text"
               value={videoTitle}
-              onChange={(event) => setVideoTitle(event.target.value)}
+              onChange={(event) => {
+                setVideoTitle(event.target.value);
+                setSaveError("");
+              }}
               placeholder="Ex.: Execução completa com contagem"
               className={`${inputClass} mt-1`}
             />
@@ -448,7 +482,10 @@ function ItemDetailForm({
                 <span className="truncate">Imagem local carregada para prévia</span>
                 <button
                   type="button"
-                  onClick={() => setImageUrl("")}
+                  onClick={() => {
+                    setImageUrl("");
+                    setSaveError("");
+                  }}
                   className="shrink-0 font-semibold text-navy-light underline underline-offset-2 hover:text-navy-deep"
                 >
                   Trocar por URL
@@ -463,6 +500,7 @@ function ItemDetailForm({
                 onChange={(event) => {
                   setImageUrl(event.target.value);
                   setImageError("");
+                  setSaveError("");
                 }}
                 placeholder="https://exemplo.com/imagem-postura.jpg"
                 className={`${inputClass} mt-1`}
@@ -504,7 +542,10 @@ function ItemDetailForm({
               id="item-detail-image-alt"
               type="text"
               value={imageAlt}
-              onChange={(event) => setImageAlt(event.target.value)}
+              onChange={(event) => {
+                setImageAlt(event.target.value);
+                setSaveError("");
+              }}
               placeholder="Descreva a postura ou detalhe mostrado"
               className={`${inputClass} mt-1`}
             />
@@ -544,6 +585,15 @@ function ItemDetailForm({
             </div>
           ) : null}
         </fieldset>
+
+        {saveError ? (
+          <div
+            role="alert"
+            className="rounded-xl border border-red/30 bg-red/5 px-3.5 py-2.5 font-sans text-xs font-medium leading-relaxed text-red-deep"
+          >
+            {saveError}
+          </div>
+        ) : null}
 
         <button
           type="submit"
