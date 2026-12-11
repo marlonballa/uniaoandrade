@@ -221,3 +221,135 @@ test("buildInitialGraduationCurriculum seeds Bal Ki Sul onto the 5 entry belts a
     curriculum.items.map((item) => item.id),
   );
 });
+
+test("buildInitialGraduationCurriculum applies legacy donjakOverride levels, tutorial videos, Poomsae fallback, and archive", () => {
+  const curriculum = buildInitialGraduationCurriculum({
+    donjakOverride: {
+      levels: [
+        {
+          slug: "branca",
+          name: "Faixa Branca",
+          grade: "10º e 9º gub",
+          beltColor: "white",
+          sequences: [
+            "Movimento Customizado 1",
+            "Movimento Customizado 2",
+          ],
+          tutorialVideos: [
+            {
+              title: "Aula Customizada",
+              videoId: "BNCR5Y2kXFs",
+              movements: ["Movimento Customizado 2"],
+            },
+          ],
+        },
+        {
+          slug: "amarela",
+          name: "Faixa Amarela",
+          grade: "8º gub",
+          beltColor: "yellow",
+          form: "Taegeuk Il Jang (Editado)",
+          formNote: "Observação customizada",
+          sequences: ["Sequência Amarela Editada"],
+        },
+      ],
+      archive: [
+        {
+          id: "arch-42",
+          levelSlug: "branca",
+          originalIndex: 3,
+          name: "Movimento Arquivado",
+          videos: [{ title: "Vídeo Arquivado", videoId: "hj6DToSwJng" }],
+          archivedAt: "2026-12-01T10:00:00.000Z",
+        },
+        {
+          id: "arch-43",
+          levelSlug: "amarela",
+          originalIndex: 1,
+          name: "Movimento Arquivado Sem Vídeo",
+          archivedAt: "2026-12-02T11:30:00.000Z",
+        },
+      ],
+    },
+  });
+
+  const activeKibonBranca = curriculum.items
+    .filter(
+      (item) =>
+        item.categoryId === "cat-kibon-donjak" &&
+        item.beltSlug === "branca" &&
+        item.archivedAt === null,
+    )
+    .sort((left, right) => left.order - right.order);
+  assert.deepEqual(
+    activeKibonBranca.map((item) => [item.title, item.videoId, item.videoTitle]),
+    [
+      ["Movimento Customizado 1", null, null],
+      ["Movimento Customizado 2", "BNCR5Y2kXFs", "Aula Customizada"],
+    ],
+  );
+
+  const activeKibonAmarela = curriculum.items.filter(
+    (item) =>
+      item.categoryId === "cat-kibon-donjak" &&
+      item.beltSlug === "amarela" &&
+      item.archivedAt === null,
+  );
+  assert.deepEqual(
+    activeKibonAmarela.map((item) => item.title),
+    ["Sequência Amarela Editada"],
+  );
+
+  // Archived Donjak entries imported under cat-kibon-donjak
+  const archivedItems = curriculum.items.filter((item) => item.archivedAt !== null);
+  assert.equal(archivedItems.length, 2);
+
+  const arch42 = archivedItems.find((item) => item.id === "item-donjak-archived-arch-42");
+  assert.deepEqual(arch42, {
+    id: "item-donjak-archived-arch-42",
+    categoryId: "cat-kibon-donjak",
+    beltSlug: "branca",
+    title: "Movimento Arquivado",
+    subtitle: "",
+    notes: "",
+    videoId: "hj6DToSwJng",
+    videoTitle: "Vídeo Arquivado",
+    imageUrl: null,
+    imageAlt: null,
+    order: 3,
+    archivedAt: "2026-12-01T10:00:00.000Z",
+    originalOrder: 3,
+  });
+
+  const arch43 = archivedItems.find((item) => item.id === "item-donjak-archived-arch-43");
+  assert.deepEqual(arch43, {
+    id: "item-donjak-archived-arch-43",
+    categoryId: "cat-kibon-donjak",
+    beltSlug: "amarela",
+    title: "Movimento Arquivado Sem Vídeo",
+    subtitle: "",
+    notes: "",
+    videoId: null,
+    videoTitle: null,
+    imageUrl: null,
+    imageAlt: null,
+    order: 1,
+    archivedAt: "2026-12-02T11:30:00.000Z",
+    originalOrder: 1,
+  });
+
+  // Poomsae falls back to Markdown form when omitted on override level, and uses override form when provided
+  const poomsaeBranca = curriculum.items.find(
+    (item) => item.categoryId === "cat-poomsae" && item.beltSlug === "branca",
+  );
+  const kibonPost = getPostBySlug("kibon-donjak-faixas-coloridas");
+  const markdownBranca = kibonPost.donjakLevels.find((level) => level.slug === "branca");
+  assert.equal(poomsaeBranca?.title, markdownBranca?.form);
+  assert.equal(poomsaeBranca?.subtitle, markdownBranca?.formNote ?? "");
+
+  const poomsaeAmarela = curriculum.items.find(
+    (item) => item.categoryId === "cat-poomsae" && item.beltSlug === "amarela",
+  );
+  assert.equal(poomsaeAmarela?.title, "Taegeuk Il Jang (Editado)");
+  assert.equal(poomsaeAmarela?.subtitle, "Observação customizada");
+});

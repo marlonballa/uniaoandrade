@@ -115,21 +115,31 @@ function assertBeltExists(belts: readonly GraduationBelt[], beltSlug: BeltSlug):
   return belt;
 }
 
-function assertUniqueBelt(
+function assertUniqueBeltName(
   belts: readonly GraduationBelt[],
   name: string,
-  slug: string,
   excludeSlug?: BeltSlug,
 ): void {
   const normalizedName = normalizeTitleKey(name);
   const conflict = belts.find(
-    (entry) =>
-      entry.slug !== excludeSlug &&
-      (normalizeTitleKey(entry.name) === normalizedName || entry.slug === slug),
+    (entry) => entry.slug !== excludeSlug && normalizeTitleKey(entry.name) === normalizedName,
   );
   if (conflict) {
     throw new GraduationValidationError("Já existe uma graduação cadastrada com esse nome.");
   }
+}
+
+function resolveUniqueBeltSlug(belts: readonly GraduationBelt[], baseSlug: string): string {
+  const existingSlugs = new Set(belts.map((entry) => entry.slug));
+  if (!existingSlugs.has(baseSlug)) {
+    return baseSlug;
+  }
+
+  let suffix = 2;
+  while (existingSlugs.has(`${baseSlug}-${suffix}`)) {
+    suffix += 1;
+  }
+  return `${baseSlug}-${suffix}`;
 }
 
 function assertUniqueCategory(
@@ -259,6 +269,63 @@ export function extractYouTubeVideoId(input: string): string | null {
   }
 
   return null;
+}
+
+const MAX_PERSISTED_IMAGE_URL_LENGTH = 2048;
+
+export function validatePersistedImageUrl(input: string | null | undefined): string | null {
+  if (input === null || input === undefined) {
+    return null;
+  }
+
+  const trimmed = input.trim();
+  if (trimmed.length === 0) {
+    return null;
+  }
+
+  if (trimmed.length > MAX_PERSISTED_IMAGE_URL_LENGTH) {
+    throw new GraduationValidationError(
+      "O endereço da imagem deve ter no máximo 2048 caracteres.",
+    );
+  }
+
+  const lower = trimmed.toLowerCase();
+  if (lower.startsWith("data:") || lower.startsWith("javascript:")) {
+    throw new GraduationValidationError(
+      "Endereço de imagem inválido. Envie uma imagem ou informe um link começando com https://, http:// ou /.",
+    );
+  }
+
+  if (trimmed.startsWith("/")) {
+    if (trimmed.startsWith("//")) {
+      throw new GraduationValidationError(
+        "Endereço de imagem inválido. Use um caminho relativo começando com / ou um link https://.",
+      );
+    }
+    return trimmed;
+  }
+
+  if (lower.startsWith("https://") || lower.startsWith("http://")) {
+    let parsed: URL;
+    try {
+      parsed = new URL(trimmed);
+    } catch {
+      throw new GraduationValidationError(
+        "Endereço de imagem inválido. Verifique o link informado.",
+      );
+    }
+
+    if ((parsed.protocol !== "http:" && parsed.protocol !== "https:") || !parsed.hostname) {
+      throw new GraduationValidationError(
+        "Endereço de imagem inválido. Use um link começando com https://, http:// ou /.",
+      );
+    }
+    return trimmed;
+  }
+
+  throw new GraduationValidationError(
+    "Endereço de imagem inválido. Use um link começando com https://, http:// ou /.",
+  );
 }
 
 export function getBeltIndex(belts: readonly GraduationBelt[], slug: BeltSlug): number {
@@ -430,12 +497,13 @@ export function createDanBelt(
     throw new GraduationValidationError("Informe o grau do Dan.");
   }
 
-  const slug = slugifyGraduationName(name);
-  if (!slug) {
+  const baseSlug = slugifyGraduationName(name);
+  if (!baseSlug) {
     throw new GraduationValidationError("Informe um nome válido para o Dan.");
   }
 
-  assertUniqueBelt(curriculum.belts, name, slug);
+  assertUniqueBeltName(curriculum.belts, name);
+  const slug = resolveUniqueBeltSlug(curriculum.belts, baseSlug);
 
   const normalizedBelts = reindexOrder(sortByOrder(curriculum.belts));
   const belt: GraduationBelt = {
@@ -480,7 +548,7 @@ export function updateDanBelt(
     throw new GraduationValidationError("Informe um nome válido para o Dan.");
   }
 
-  assertUniqueBelt(curriculum.belts, nextName, nextSlugCandidate, beltSlug);
+  assertUniqueBeltName(curriculum.belts, nextName, beltSlug);
 
   return {
     ...curriculum,
@@ -699,6 +767,7 @@ export function createItem(
   assertUniqueActiveItemTitle(curriculum.items, input.categoryId, input.beltSlug, title);
 
   const videoId = resolveVideoIdInput(input.videoId);
+  const imageUrl = normalizeOptionalText(input.imageUrl);
   const bucket = getSortedBucketActiveItems(curriculum.items, input.categoryId, input.beltSlug);
 
   const item: GraduationItem = {
@@ -709,9 +778,9 @@ export function createItem(
     subtitle: (input.subtitle ?? "").trim(),
     notes: (input.notes ?? "").trim(),
     videoId,
-    videoTitle: normalizeOptionalText(input.videoTitle),
-    imageUrl: normalizeOptionalText(input.imageUrl),
-    imageAlt: normalizeOptionalText(input.imageAlt),
+    videoTitle: videoId === null ? null : normalizeOptionalText(input.videoTitle),
+    imageUrl,
+    imageAlt: imageUrl === null ? null : normalizeOptionalText(input.imageAlt),
     order: bucket.length,
     archivedAt: null,
     originalOrder: null,
@@ -769,12 +838,15 @@ export function updateItem(
 
   const nextVideoId =
     patch.videoId !== undefined ? resolveVideoIdInput(patch.videoId) : existing.videoId;
-  const nextVideoTitle =
+  const rawNextVideoTitle =
     patch.videoTitle !== undefined ? normalizeOptionalText(patch.videoTitle) : existing.videoTitle;
+  const nextVideoTitle = nextVideoId === null ? null : rawNextVideoTitle;
+
   const nextImageUrl =
     patch.imageUrl !== undefined ? normalizeOptionalText(patch.imageUrl) : existing.imageUrl;
-  const nextImageAlt =
+  const rawNextImageAlt =
     patch.imageAlt !== undefined ? normalizeOptionalText(patch.imageAlt) : existing.imageAlt;
+  const nextImageAlt = nextImageUrl === null ? null : rawNextImageAlt;
 
   const updatedItem: GraduationItem = {
     ...existing,

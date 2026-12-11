@@ -45,6 +45,7 @@ const {
   GraduationValidationError,
   slugifyGraduationName,
   extractYouTubeVideoId,
+  validatePersistedImageUrl,
   getBeltIndex,
   buildCumulativeExamView,
   buildCategoryProgressionView,
@@ -508,4 +509,147 @@ test("archiveItem, restoreItem, and permanentlyDeleteItem preserve originalOrder
 
   curriculum = permanentlyDeleteItem(curriculum, second.item.id);
   assert.equal(curriculum.items.some((item) => item.id === second.item.id), false);
+});
+
+test("validatePersistedImageUrl allows safe persisted URLs and rejects data URLs, invalid schemes, and oversized strings", () => {
+  assert.equal(validatePersistedImageUrl(null), null);
+  assert.equal(validatePersistedImageUrl(undefined), null);
+  assert.equal(validatePersistedImageUrl(""), null);
+  assert.equal(validatePersistedImageUrl("   "), null);
+  assert.equal(
+    validatePersistedImageUrl("  https://cdn.example.com/imagens/chute.png  "),
+    "https://cdn.example.com/imagens/chute.png",
+  );
+  assert.equal(
+    validatePersistedImageUrl("http://localhost:3000/uploads/movimento.webp"),
+    "http://localhost:3000/uploads/movimento.webp",
+  );
+  assert.equal(
+    validatePersistedImageUrl("/images/graduacao/arae-makki.jpg"),
+    "/images/graduacao/arae-makki.jpg",
+  );
+
+  const oversizedUrl = `https://cdn.example.com/${"a".repeat(2040)}.png`;
+  for (const invalidUrl of [
+    "data:image/png;base64,iVBORw0KGgo=",
+    "DATA:image/jpeg;base64,AAAA",
+    "javascript:alert(1)",
+    "foto.jpg",
+    "ftp://cdn.example.com/foto.png",
+    "//evil.example.com/foto.png",
+    "https://",
+    "http://[invalid",
+    oversizedUrl,
+  ]) {
+    assert.throws(
+      () => validatePersistedImageUrl(invalidUrl),
+      (error) =>
+        error instanceof GraduationValidationError &&
+        error.message.length > 0 &&
+        !error.message.includes("\u2014"),
+    );
+  }
+});
+
+test("updateItem clears orphan videoTitle when videoId is null and clears imageAlt when imageUrl is null", () => {
+  let curriculum = createSampleCurriculum();
+  const kibonId = getCategoryId(curriculum, "kibon-donjak");
+
+  const created = createItem(curriculum, {
+    categoryId: kibonId,
+    beltSlug: "branca",
+    title: "Ap Kubi Bande Arae Makki",
+    videoId: "BNCR5Y2kXFs",
+    videoTitle: "Arae Makki",
+    imageUrl: "https://cdn.example.com/arae.png",
+    imageAlt: "Defesa baixa",
+  });
+  curriculum = created.curriculum;
+
+  curriculum = updateItem(curriculum, created.item.id, {
+    videoId: null,
+    videoTitle: "Titulo solto sem video",
+    imageUrl: null,
+    imageAlt: "Texto alternativo solto",
+  });
+  let updated = curriculum.items.find((item) => item.id === created.item.id);
+  assert.equal(updated?.videoId, null);
+  assert.equal(updated?.videoTitle, null);
+  assert.equal(updated?.imageUrl, null);
+  assert.equal(updated?.imageAlt, null);
+
+  // Providing a new valid videoId or imageUrl keeps the accompanying metadata
+  curriculum = updateItem(curriculum, created.item.id, {
+    videoId: "hj6DToSwJng",
+    videoTitle: "Sonnal Makki",
+    imageUrl: "/images/sonnal.png",
+    imageAlt: "Defesa com faca da mao",
+  });
+  updated = curriculum.items.find((item) => item.id === created.item.id);
+  assert.equal(updated?.videoId, "hj6DToSwJng");
+  assert.equal(updated?.videoTitle, "Sonnal Makki");
+  assert.equal(updated?.imageUrl, "/images/sonnal.png");
+  assert.equal(updated?.imageAlt, "Defesa com faca da mao");
+
+  // Removing only videoId clears videoTitle while preserving image fields
+  curriculum = updateItem(curriculum, created.item.id, { videoId: "" });
+  updated = curriculum.items.find((item) => item.id === created.item.id);
+  assert.equal(updated?.videoId, null);
+  assert.equal(updated?.videoTitle, null);
+  assert.equal(updated?.imageUrl, "/images/sonnal.png");
+  assert.equal(updated?.imageAlt, "Defesa com faca da mao");
+});
+
+test("createDanBelt disambiguates slug when an earlier Dan was renamed, while still rejecting duplicate display names", () => {
+  let curriculum = createSampleCurriculum();
+
+  const first = createDanBelt(curriculum, { name: "1º Dan", grade: "1º Dan" });
+  curriculum = first.curriculum;
+  assert.equal(first.belt.slug, "1-dan");
+
+  curriculum = updateDanBelt(curriculum, "1-dan", { name: "Preta 1º Dan", grade: "1º Dan" });
+
+  assert.throws(
+    () => createDanBelt(curriculum, { name: "  preta 1º dan ", grade: "1º Dan" }),
+    GraduationValidationError,
+  );
+
+  const second = createDanBelt(curriculum, { name: "1º Dan", grade: "1º Dan" });
+  curriculum = second.curriculum;
+  assert.equal(second.belt.slug, "1-dan-2");
+  assert.equal(second.belt.name, "1º Dan");
+
+  assert.throws(
+    () => createDanBelt(curriculum, { name: "1º Dan", grade: "1º Dan" }),
+    GraduationValidationError,
+  );
+
+  curriculum = updateDanBelt(curriculum, "1-dan-2", { name: "Preta 2º Dan", grade: "2º Dan" });
+  const third = createDanBelt(curriculum, { name: "1º Dan", grade: "1º Dan" });
+  assert.equal(third.belt.slug, "1-dan-3");
+});
+
+test("permanentlyDeleteItem on an active middle item reindexes active siblings 0..n-1", () => {
+  let curriculum = createSampleCurriculum();
+  const kibonId = getCategoryId(curriculum, "kibon-donjak");
+
+  const first = createItem(curriculum, { categoryId: kibonId, beltSlug: "branca", title: "Item A" });
+  curriculum = first.curriculum;
+  const middle = createItem(curriculum, { categoryId: kibonId, beltSlug: "branca", title: "Item B" });
+  curriculum = middle.curriculum;
+  const last = createItem(curriculum, { categoryId: kibonId, beltSlug: "branca", title: "Item C" });
+  curriculum = last.curriculum;
+
+  curriculum = permanentlyDeleteItem(curriculum, middle.item.id);
+  const activeSiblings = curriculum.items
+    .filter((item) => item.categoryId === kibonId && item.beltSlug === "branca" && item.archivedAt === null)
+    .sort((left, right) => left.order - right.order);
+
+  assert.deepEqual(
+    activeSiblings.map((item) => [item.id, item.order]),
+    [
+      [first.item.id, 0],
+      [last.item.id, 1],
+    ],
+  );
 });

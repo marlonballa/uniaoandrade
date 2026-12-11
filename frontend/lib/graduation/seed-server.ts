@@ -8,6 +8,20 @@ import type {
   GraduationItem,
 } from "./types";
 
+export type DonjakArchivedOverride = {
+  id: string;
+  levelSlug: string;
+  originalIndex: number;
+  name: string;
+  videos?: Array<{ title: string; videoId: string }>;
+  archivedAt: string;
+};
+
+export type DonjakSeedOverride = {
+  levels: BeltLevel[];
+  archive?: DonjakArchivedOverride[];
+};
+
 function createSeededItem(params: {
   categoryId: string;
   categorySlug: string;
@@ -57,7 +71,9 @@ function attachKibonDonjakTutorialVideos(
   }
 }
 
-export function buildInitialGraduationCurriculum(): GraduationCurriculum {
+export function buildInitialGraduationCurriculum(options?: {
+  donjakOverride?: DonjakSeedOverride;
+}): GraduationCurriculum {
   const kibonPost = getPostBySlug("kibon-donjak-faixas-coloridas");
   if (!kibonPost) {
     throw new Error("Artigo base kibon-donjak-faixas-coloridas não encontrado.");
@@ -86,8 +102,14 @@ export function buildInitialGraduationCurriculum(): GraduationCurriculum {
   const balKiSulCategoryId = categoryIdBySlug.get("bal-ki-sul") ?? "cat-bal-ki-sul";
   const poomsaeCategoryId = categoryIdBySlug.get("poomsae") ?? "cat-poomsae";
 
+  const overrideLevels =
+    options?.donjakOverride?.levels && options.donjakOverride.levels.length > 0
+      ? options.donjakOverride.levels
+      : null;
+  const donjakLevels = overrideLevels ?? kibonPost.donjakLevels;
+
   const kibonItems: GraduationItem[] = [];
-  for (const level of kibonPost.donjakLevels) {
+  for (const level of donjakLevels) {
     level.sequences.forEach((sequenceTitle, index) => {
       kibonItems.push(
         createSeededItem({
@@ -100,7 +122,25 @@ export function buildInitialGraduationCurriculum(): GraduationCurriculum {
       );
     });
   }
-  attachKibonDonjakTutorialVideos(kibonItems, kibonPost.donjakLevels);
+  attachKibonDonjakTutorialVideos(kibonItems, donjakLevels);
+
+  const archivedKibonItems: GraduationItem[] = (options?.donjakOverride?.archive ?? []).map(
+    (entry) => ({
+      id: `item-donjak-archived-${entry.id}`,
+      categoryId: kibonCategoryId,
+      beltSlug: entry.levelSlug,
+      title: entry.name,
+      subtitle: "",
+      notes: "",
+      videoId: entry.videos?.[0]?.videoId ?? null,
+      videoTitle: entry.videos?.[0]?.title ?? null,
+      imageUrl: null,
+      imageAlt: null,
+      order: entry.originalIndex,
+      archivedAt: entry.archivedAt,
+      originalOrder: entry.originalIndex,
+    }),
+  );
 
   const balKiSulItems: GraduationItem[] = [];
   for (const level of balKiSulPost.balKiSulLevels) {
@@ -117,18 +157,29 @@ export function buildInitialGraduationCurriculum(): GraduationCurriculum {
     });
   }
 
+  const markdownDonjakBySlug = new Map(
+    kibonPost.donjakLevels.map((level) => [level.slug, level]),
+  );
   const poomsaeItems: GraduationItem[] = [];
-  for (const level of kibonPost.donjakLevels) {
-    if (!level.form) {
+  for (const level of donjakLevels) {
+    const markdownLevel = markdownDonjakBySlug.get(level.slug);
+    const trimmedForm = level.form?.trim();
+    const form = trimmedForm ? trimmedForm : markdownLevel?.form;
+    if (!form) {
       continue;
     }
+
+    const subtitle = trimmedForm
+      ? (level.formNote ?? (trimmedForm === markdownLevel?.form ? markdownLevel?.formNote : undefined) ?? "")
+      : (markdownLevel?.formNote ?? level.formNote ?? "");
+
     poomsaeItems.push(
       createSeededItem({
         categoryId: poomsaeCategoryId,
         categorySlug: "poomsae",
         beltSlug: level.slug,
-        title: level.form,
-        subtitle: level.formNote ?? "",
+        title: form,
+        subtitle,
         order: 0,
       }),
     );
@@ -138,6 +189,6 @@ export function buildInitialGraduationCurriculum(): GraduationCurriculum {
     schemaVersion: 1,
     belts,
     categories,
-    items: [...kibonItems, ...balKiSulItems, ...poomsaeItems],
+    items: [...kibonItems, ...archivedKibonItems, ...balKiSulItems, ...poomsaeItems],
   };
 }
