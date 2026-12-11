@@ -20,6 +20,7 @@ export type GraduationCategory = {
   description: string;
   order: number;
   visible: boolean;
+  cumulative: boolean;
 };
 
 export type GraduationItem = {

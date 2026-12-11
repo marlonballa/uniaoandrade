@@ -220,6 +220,11 @@ test("buildInitialGraduationCurriculum seeds Bal Ki Sul onto the 5 entry belts a
     secondRun.items.map((item) => item.id),
     curriculum.items.map((item) => item.id),
   );
+
+  const fisico = curriculum.categories.find((category) => category.slug === "fisico");
+  const kibon = curriculum.categories.find((category) => category.slug === "kibon-donjak");
+  assert.equal(fisico?.cumulative, false);
+  assert.equal(kibon?.cumulative, true);
 });
 
 test("buildInitialGraduationCurriculum applies legacy donjakOverride levels, tutorial videos, Poomsae fallback, and archive", () => {

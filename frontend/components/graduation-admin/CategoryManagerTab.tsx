@@ -17,10 +17,11 @@ type CategoryManagerTabProps = {
     name: string;
     description: string;
     visible: boolean;
+    cumulative: boolean;
   }) => boolean | Promise<boolean>;
   onUpdateCategory: (
     categoryId: string,
-    patch: { name?: string; description?: string; visible?: boolean },
+    patch: { name?: string; description?: string; visible?: boolean; cumulative?: boolean },
   ) => boolean | Promise<boolean>;
   onReorderCategory: (categoryId: string, direction: -1 | 1) => void;
   onMoveCategoryToIndex: (categoryId: string, targetIndex: number) => void;
@@ -107,10 +108,12 @@ export default function CategoryManagerTab({
   const [newName, setNewName] = useState("");
   const [newDescription, setNewDescription] = useState("");
   const [newVisible, setNewVisible] = useState(true);
+  const [newCumulative, setNewCumulative] = useState(true);
 
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editName, setEditName] = useState("");
   const [editDescription, setEditDescription] = useState("");
+  const [editCumulative, setEditCumulative] = useState(true);
 
   const [draggedId, setDraggedId] = useState<string | null>(null);
   const [dragOverId, setDragOverId] = useState<string | null>(null);
@@ -158,11 +161,13 @@ export default function CategoryManagerTab({
       name: newName,
       description: newDescription,
       visible: newVisible,
+      cumulative: newCumulative,
     });
     if (ok) {
       setNewName("");
       setNewDescription("");
       setNewVisible(true);
+      setNewCumulative(true);
     }
   }
 
@@ -173,6 +178,7 @@ export default function CategoryManagerTab({
     setEditingId(category.id);
     setEditName(category.name);
     setEditDescription(category.description);
+    setEditCumulative(category.cumulative);
     setDraggedId(null);
     setDragOverId(null);
   }
@@ -181,6 +187,7 @@ export default function CategoryManagerTab({
     setEditingId(null);
     setEditName("");
     setEditDescription("");
+    setEditCumulative(true);
   }
 
   async function handleEditSubmit(
@@ -194,6 +201,7 @@ export default function CategoryManagerTab({
     const ok = await onUpdateCategory(categoryId, {
       name: editName,
       description: editDescription,
+      cumulative: editCumulative,
     });
     if (ok) {
       cancelEditing();
@@ -305,17 +313,30 @@ export default function CategoryManagerTab({
             />
           </div>
 
-          <div className="flex flex-wrap items-center gap-4 lg:justify-end">
-            <label className="inline-flex min-h-11 cursor-pointer items-center gap-2.5 font-sans text-sm font-medium text-ink">
-              <input
-                type="checkbox"
-                disabled={disabled}
-                checked={newVisible}
-                onChange={(event) => setNewVisible(event.target.checked)}
-                className="h-4 w-4 rounded border-line accent-navy-deep disabled:cursor-not-allowed disabled:opacity-50"
-              />
-              <span>Visível no público</span>
-            </label>
+          <div className="flex flex-wrap items-center gap-4 lg:col-span-3 lg:justify-between">
+            <div className="flex flex-wrap items-center gap-5">
+              <label className="inline-flex min-h-11 cursor-pointer items-center gap-2.5 font-sans text-sm font-medium text-ink">
+                <input
+                  type="checkbox"
+                  disabled={disabled}
+                  checked={newVisible}
+                  onChange={(event) => setNewVisible(event.target.checked)}
+                  className="h-4 w-4 rounded border-line accent-navy-deep disabled:cursor-not-allowed disabled:opacity-50"
+                />
+                <span>Visível no público</span>
+              </label>
+
+              <label className="inline-flex min-h-11 cursor-pointer items-center gap-2.5 font-sans text-sm font-medium text-ink">
+                <input
+                  type="checkbox"
+                  disabled={disabled}
+                  checked={newCumulative}
+                  onChange={(event) => setNewCumulative(event.target.checked)}
+                  className="h-4 w-4 rounded border-line accent-navy-deep disabled:cursor-not-allowed disabled:opacity-50"
+                />
+                <span>Cumulativa entre faixas</span>
+              </label>
+            </div>
 
             <button
               type="submit"
@@ -325,6 +346,11 @@ export default function CategoryManagerTab({
               Criar categoria
             </button>
           </div>
+          <p className="font-sans text-xs leading-relaxed text-muted lg:col-span-3">
+            Quando <strong>Cumulativa entre faixas</strong> está desmarcada, o aluno vê
+            apenas os itens cadastrados na faixa selecionada (ideal para categorias como
+            Físico).
+          </p>
         </form>
       </section>
 
@@ -414,6 +440,17 @@ export default function CategoryManagerTab({
                         </div>
                       </div>
 
+                      <label className="inline-flex min-h-10 cursor-pointer items-center gap-2.5 font-sans text-sm font-medium text-ink">
+                        <input
+                          type="checkbox"
+                          disabled={disabled}
+                          checked={editCumulative}
+                          onChange={(event) => setEditCumulative(event.target.checked)}
+                          className="h-4 w-4 rounded border-line accent-navy-deep disabled:cursor-not-allowed disabled:opacity-50"
+                        />
+                        <span>Cumulativa entre faixas (soma faixas anteriores no exame)</span>
+                      </label>
+
                       <div className="flex flex-wrap items-center gap-2">
                         <button
                           type="submit"
@@ -448,7 +485,18 @@ export default function CategoryManagerTab({
                         </span>
 
                         <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-2">
+                          <label className="inline-flex min-h-10 cursor-pointer items-center gap-2.5 font-sans text-sm font-medium text-ink">
+                        <input
+                          type="checkbox"
+                          disabled={disabled}
+                          checked={editCumulative}
+                          onChange={(event) => setEditCumulative(event.target.checked)}
+                          className="h-4 w-4 rounded border-line accent-navy-deep disabled:cursor-not-allowed disabled:opacity-50"
+                        />
+                        <span>Cumulativa entre faixas (soma faixas anteriores no exame)</span>
+                      </label>
+
+                      <div className="flex flex-wrap items-center gap-2">
                             <h3 className="font-sans text-sm font-semibold text-ink sm:text-base">
                               {category.name}
                             </h3>
@@ -460,6 +508,15 @@ export default function CategoryManagerTab({
                               }`}
                             >
                               {category.visible ? "Visível" : "Oculta"}
+                            </span>
+                            <span
+                              className={`inline-flex items-center rounded-full px-2.5 py-0.5 font-sans text-[11px] font-semibold ${
+                                category.cumulative
+                                  ? "bg-surface text-navy-light ring-1 ring-line"
+                                  : "bg-red/10 text-red-deep ring-1 ring-red/20"
+                              }`}
+                            >
+                              {category.cumulative ? "Cumulativa" : "Apenas da faixa"}
                             </span>
                           </div>
 
@@ -522,6 +579,19 @@ export default function CategoryManagerTab({
                           className={buttonSecondary}
                         >
                           Editar
+                        </button>
+
+                        <button
+                          type="button"
+                          disabled={disabled}
+                          onClick={() =>
+                            void onUpdateCategory(category.id, {
+                              cumulative: !category.cumulative,
+                            })
+                          }
+                          className={buttonSecondary}
+                        >
+                          {category.cumulative ? "Tornar apenas da faixa" : "Tornar cumulativa"}
                         </button>
 
                         <button

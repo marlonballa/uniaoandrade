@@ -44,7 +44,8 @@ function isValidCategory(value: unknown): value is GraduationCategory {
     typeof value.description === "string" &&
     typeof value.order === "number" &&
     Number.isFinite(value.order) &&
-    typeof value.visible === "boolean"
+    typeof value.visible === "boolean" &&
+    (value.cumulative === undefined || typeof value.cumulative === "boolean")
   );
 }
 
@@ -135,7 +136,19 @@ export function loadStoredCurriculum(fallback: GraduationCurriculum): Graduation
       return fallback;
     }
     const parsed: unknown = JSON.parse(raw);
-    return isValidCurriculum(parsed) ? parsed : fallback;
+    if (!isValidCurriculum(parsed)) {
+      return fallback;
+    }
+    return {
+      ...parsed,
+      categories: parsed.categories.map((category) => ({
+        ...category,
+        cumulative:
+          typeof category.cumulative === "boolean"
+            ? category.cumulative
+            : category.slug !== "fisico",
+      })),
+    };
   } catch {
     return fallback;
   }

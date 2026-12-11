@@ -216,6 +216,7 @@ function mapCategoryRow(row: Record<string, unknown>): GraduationCategory {
     description: row.description == null ? "" : String(row.description),
     order: Number(row.sort_order),
     visible: Boolean(row.visible),
+    cumulative: row.cumulative === undefined ? true : Boolean(row.cumulative),
   };
 }
 
@@ -300,10 +301,35 @@ export function createGraduationRepository(
         description text NOT NULL DEFAULT '',
         sort_order integer NOT NULL CHECK (sort_order >= 0),
         visible boolean NOT NULL DEFAULT true,
+        cumulative boolean NOT NULL DEFAULT true,
         created_at timestamptz NOT NULL DEFAULT now(),
         updated_at timestamptz NOT NULL DEFAULT now()
       )
     `;
+
+    const cumulativeColumnCheck = await sql`
+      SELECT column_name
+      FROM information_schema.columns
+      WHERE table_schema = 'public'
+        AND table_name = 'graduation_categories'
+        AND column_name = 'cumulative'
+      LIMIT 1
+    `;
+    if (cumulativeColumnCheck.length === 0) {
+      await sql.transaction([
+        sql`SELECT pg_advisory_xact_lock(7042027)`,
+        sql`
+          ALTER TABLE public.graduation_categories
+          ADD COLUMN IF NOT EXISTS cumulative boolean NOT NULL DEFAULT true
+        `,
+        sql`
+          UPDATE public.graduation_categories
+          SET cumulative = false,
+              updated_at = now()
+          WHERE slug = 'fisico'
+        `,
+      ]);
+    }
 
     await sql`
       CREATE TABLE IF NOT EXISTS public.graduation_items (
@@ -400,7 +426,7 @@ export function createGraduationRepository(
       seedQueries.push(
         sql`
           INSERT INTO public.graduation_categories (
-            id, slug, name, description, sort_order, visible
+            id, slug, name, description, sort_order, visible, cumulative
           )
           VALUES (
             ${category.id},
@@ -408,7 +434,8 @@ export function createGraduationRepository(
             ${category.name},
             ${category.description},
             ${clampSortOrder(category.order)},
-            ${category.visible}
+            ${category.visible},
+            ${category.cumulative}
           )
           ON CONFLICT DO NOTHING
         `,
@@ -477,7 +504,7 @@ export function createGraduationRepository(
         ORDER BY sort_order ASC
       `,
       sql`
-        SELECT id, slug, name, description, sort_order, visible
+        SELECT id, slug, name, description, sort_order, visible, cumulative
         FROM public.graduation_categories
         ORDER BY sort_order ASC
       `,
@@ -613,7 +640,7 @@ export function createGraduationRepository(
           ...buildChangedCategoryOrderQueries(current, next),
           sql`
             INSERT INTO public.graduation_categories (
-              id, slug, name, description, sort_order, visible
+              id, slug, name, description, sort_order, visible, cumulative
             )
             VALUES (
               ${created.id},
@@ -621,7 +648,8 @@ export function createGraduationRepository(
               ${created.name},
               ${created.description},
               ${clampSortOrder(created.order)},
-              ${created.visible}
+              ${created.visible},
+              ${created.cumulative}
             )
           `,
         ];
@@ -639,6 +667,7 @@ export function createGraduationRepository(
                 name = ${updated.name},
                 description = ${updated.description},
                 visible = ${updated.visible},
+                cumulative = ${updated.cumulative},
                 updated_at = now()
             WHERE id = ${updated.id}
           `,

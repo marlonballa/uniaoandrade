@@ -384,7 +384,11 @@ export function buildCumulativeExamView(
       continue;
     }
 
-    const cumulativeItems = activeItemsByCategory.get(category.id) ?? [];
+    const rawCategoryItems = activeItemsByCategory.get(category.id) ?? [];
+    const cumulativeItems =
+      category.cumulative === false
+        ? rawCategoryItems.filter((item) => beltIndexBySlug.get(item.beltSlug) === targetIndex)
+        : rawCategoryItems;
     if (cumulativeItems.length === 0) {
       hiddenEmptyVisibleCategoriesCount += 1;
       continue;
@@ -596,7 +600,7 @@ export function deleteDanBelt(
 
 export function createCategory(
   curriculum: GraduationCurriculum,
-  input: { name: string; description?: string; visible?: boolean },
+  input: { name: string; description?: string; visible?: boolean; cumulative?: boolean },
 ): { curriculum: GraduationCurriculum; category: GraduationCategory } {
   const name = input.name.trim();
   if (!name) {
@@ -618,6 +622,7 @@ export function createCategory(
     description: (input.description ?? "").trim(),
     order: normalizedCategories.length,
     visible: input.visible ?? true,
+    cumulative: input.cumulative ?? true,
   };
 
   return {
@@ -632,7 +637,7 @@ export function createCategory(
 export function updateCategory(
   curriculum: GraduationCurriculum,
   categoryId: string,
-  patch: { name?: string; description?: string; visible?: boolean },
+  patch: { name?: string; description?: string; visible?: boolean; cumulative?: boolean },
 ): GraduationCurriculum {
   const existing = assertCategoryExists(curriculum.categories, categoryId);
 
@@ -653,6 +658,7 @@ export function updateCategory(
   const nextDescription =
     patch.description !== undefined ? patch.description.trim() : existing.description;
   const nextVisible = patch.visible !== undefined ? patch.visible : existing.visible;
+  const nextCumulative = patch.cumulative !== undefined ? patch.cumulative : existing.cumulative;
 
   return {
     ...curriculum,
@@ -664,6 +670,7 @@ export function updateCategory(
             slug: nextSlug,
             description: nextDescription,
             visible: nextVisible,
+            cumulative: nextCumulative,
           }
         : category,
     ),

@@ -166,6 +166,7 @@ type StudyItemRowProps = {
   originBadge?: {
     belt: GraduationBelt;
     isNewInTargetBelt: boolean;
+    isNonCumulativeCategory?: boolean;
   };
   onOpenVideo: (modal: ActiveVideoModal) => void;
   onOpenImage: (modal: ActiveImageModal) => void;
@@ -236,7 +237,11 @@ function StudyItemRow({
             </p>
 
             {originBadge ? (
-              originBadge.isNewInTargetBelt ? (
+              originBadge.isNonCumulativeCategory ? (
+                <span className="inline-flex shrink-0 items-center rounded-full border border-navy/20 bg-navy/5 px-2.5 py-0.5 font-sans text-xs font-semibold text-navy">
+                  Apenas nesta faixa
+                </span>
+              ) : originBadge.isNewInTargetBelt ? (
                 <span className="inline-flex shrink-0 items-center rounded-full border border-red/20 bg-red/10 px-2.5 py-0.5 font-sans text-xs font-semibold text-red-deep">
                   Novo nesta faixa
                 </span>
@@ -608,8 +613,9 @@ export default function GraduationHub({
           </h1>
           <p className="mt-4 max-w-[680px] font-sans text-base leading-relaxed text-white/80 sm:text-lg">
             Consulte com calma os movimentos e tópicos cobrados em cada exame na União
-            Andrade. O programa é cumulativo: cada graduação inclui as técnicas novas da
-            faixa escolhida e mantém tudo o que foi aprendido nas faixas anteriores.
+            Andrade. Nas categorias cumulativas, cada graduação soma as técnicas novas com
+            tudo o que foi aprendido nas faixas anteriores; nas categorias específicas de
+            faixa, aparecem apenas os requisitos da graduação escolhida.
           </p>
 
           <div
@@ -912,7 +918,7 @@ export default function GraduationHub({
                     >
                       <header className="flex flex-wrap items-start justify-between gap-3 border-b border-line bg-surface px-5 py-4 sm:px-6">
                         <div className="min-w-0 flex-1">
-                          <div className="flex items-baseline gap-2.5">
+                          <div className="flex flex-wrap items-center gap-2.5">
                             <span
                               aria-hidden="true"
                               className="font-sans text-xs font-bold tracking-[0.08em] text-red tabular-nums"
@@ -925,6 +931,11 @@ export default function GraduationHub({
                             >
                               {group.category.name}
                             </h3>
+                            {!group.category.cumulative ? (
+                              <span className="inline-flex items-center rounded-full border border-navy/20 bg-navy/5 px-2.5 py-0.5 font-sans text-[11px] font-semibold text-navy">
+                                Apenas desta faixa
+                              </span>
+                            ) : null}
                           </div>
                           {group.category.description ? (
                             <p className="mt-1.5 max-w-3xl font-sans text-sm leading-relaxed text-muted">
@@ -952,6 +963,7 @@ export default function GraduationHub({
                             originBadge={{
                               belt: itemView.originBelt,
                               isNewInTargetBelt: itemView.isNewInTargetBelt,
+                              isNonCumulativeCategory: !group.category.cumulative,
                             }}
                             onOpenVideo={setVideoModal}
                             onOpenImage={setImageModal}
@@ -1051,9 +1063,16 @@ export default function GraduationHub({
                       <p className="font-sans text-xs font-semibold uppercase tracking-[0.14em] text-red">
                         Progressão por graduação
                       </p>
-                      <h2 className="mt-1.5 font-display text-2xl leading-tight text-ink sm:text-3xl">
-                        {effectiveCategoryEntry.category.name}
-                      </h2>
+                      <div className="mt-1.5 flex flex-wrap items-center gap-3">
+                        <h2 className="font-display text-2xl leading-tight text-ink sm:text-3xl">
+                          {effectiveCategoryEntry.category.name}
+                        </h2>
+                        {!effectiveCategoryEntry.category.cumulative ? (
+                          <span className="inline-flex items-center rounded-full border border-navy/20 bg-navy/5 px-3 py-1 font-sans text-xs font-semibold text-navy">
+                            Apenas da faixa atual no exame
+                          </span>
+                        ) : null}
+                      </div>
                       {effectiveCategoryEntry.category.description ? (
                         <p className="mt-2 max-w-3xl font-sans text-sm leading-relaxed text-muted sm:text-base">
                           {effectiveCategoryEntry.category.description}

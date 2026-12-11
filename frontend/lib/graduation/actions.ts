@@ -20,11 +20,17 @@ import {
 import type { BeltSlug, GraduationCurriculum } from "./types";
 
 export type GraduationAdminAction =
-  | { type: "create-category"; name: string; description?: string; visible?: boolean }
+  | {
+      type: "create-category";
+      name: string;
+      description?: string;
+      visible?: boolean;
+      cumulative?: boolean;
+    }
   | {
       type: "update-category";
       categoryId: string;
-      patch: { name?: string; description?: string; visible?: boolean };
+      patch: { name?: string; description?: string; visible?: boolean; cumulative?: boolean };
     }
   | { type: "reorder-category"; categoryId: string; direction: -1 | 1 }
   | { type: "move-category"; categoryId: string; targetIndex: number }
@@ -157,6 +163,10 @@ export function parseGraduationAdminAction(raw: unknown): GraduationAdminAction 
         name: requireNonEmptyString(payload.name, "Informe o nome da categoria."),
         description: optionalString(payload.description, "Descrição da categoria inválida."),
         visible: optionalBoolean(payload.visible, "Visibilidade da categoria inválida."),
+        cumulative: optionalBoolean(
+          payload.cumulative,
+          "Configuração cumulativa da categoria inválida.",
+        ),
       };
     }
 
@@ -165,7 +175,12 @@ export function parseGraduationAdminAction(raw: unknown): GraduationAdminAction 
         payload.patch,
         "Dados de atualização da categoria inválidos.",
       );
-      const patch: { name?: string; description?: string; visible?: boolean } = {};
+      const patch: {
+        name?: string;
+        description?: string;
+        visible?: boolean;
+        cumulative?: boolean;
+      } = {};
       if (patchRaw.name !== undefined) {
         patch.name = requireNonEmptyString(patchRaw.name, "Informe o nome da categoria.");
       }
@@ -179,6 +194,12 @@ export function parseGraduationAdminAction(raw: unknown): GraduationAdminAction 
         patch.visible = optionalBoolean(
           patchRaw.visible,
           "Visibilidade da categoria inválida.",
+        );
+      }
+      if (patchRaw.cumulative !== undefined) {
+        patch.cumulative = optionalBoolean(
+          patchRaw.cumulative,
+          "Configuração cumulativa da categoria inválida.",
         );
       }
       return {
@@ -373,6 +394,7 @@ export function applyGraduationAction(
         name: action.name,
         description: action.description,
         visible: action.visible,
+        cumulative: action.cumulative,
       }).curriculum;
 
     case "update-category":

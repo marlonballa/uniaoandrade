@@ -64,6 +64,7 @@ function createFallbackCurriculum() {
         description: "",
         order: 0,
         visible: true,
+        cumulative: true,
       },
     ],
     items: [

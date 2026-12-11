@@ -170,6 +170,29 @@ function createInMemoryNeonMock(options = {}) {
       return [{ state: state.legacyRow }];
     }
 
+    if (upper.includes("FROM INFORMATION_SCHEMA.COLUMNS")) {
+      return state.missingCumulativeColumn ? [] : [{ column_name: "cumulative" }];
+    }
+
+    if (upper.startsWith("ALTER TABLE PUBLIC.GRADUATION_CATEGORIES")) {
+      state.missingCumulativeColumn = false;
+      for (const [id, cat] of state.categories.entries()) {
+        if (cat.cumulative === undefined) {
+          state.categories.set(id, { ...cat, cumulative: true });
+        }
+      }
+      return [];
+    }
+
+    if (upper.startsWith("UPDATE PUBLIC.GRADUATION_CATEGORIES SET CUMULATIVE = FALSE")) {
+      for (const [id, cat] of state.categories.entries()) {
+        if (cat.slug === "fisico") {
+          state.categories.set(id, { ...cat, cumulative: false });
+        }
+      }
+      return [];
+    }
+
     if (upper.startsWith("SELECT SLUG FROM PUBLIC.GRADUATION_BELTS LIMIT 1")) {
       const first = [...state.belts.values()][0];
       return first ? [{ slug: first.slug }] : [];
@@ -221,7 +244,7 @@ function createInMemoryNeonMock(options = {}) {
     }
 
     if (upper.startsWith("INSERT INTO PUBLIC.GRADUATION_CATEGORIES")) {
-      const [id, slug, name, description, sort_order, visible] = values;
+      const [id, slug, name, description, sort_order, visible, cumulative] = values;
       if (!Number.isInteger(sort_order) || sort_order < 0) {
         throw createPgError("23514", "graduation_categories_sort_order_check violated");
       }
@@ -239,6 +262,7 @@ function createInMemoryNeonMock(options = {}) {
         description,
         sort_order,
         visible: Boolean(visible),
+        cumulative: cumulative === undefined ? true : Boolean(cumulative),
       });
       return [];
     }
@@ -311,10 +335,17 @@ function createInMemoryNeonMock(options = {}) {
     }
 
     if (upper.startsWith("UPDATE PUBLIC.GRADUATION_CATEGORIES SET SLUG =")) {
-      const [slug, name, description, visible, id] = values;
+      const [slug, name, description, visible, cumulative, id] = values;
       const existing = state.categories.get(id);
       if (existing) {
-        state.categories.set(id, { ...existing, slug, name, description, visible: Boolean(visible) });
+        state.categories.set(id, {
+          ...existing,
+          slug,
+          name,
+          description,
+          visible: Boolean(visible),
+          cumulative: Boolean(cumulative),
+        });
       }
       return [];
     }
@@ -920,4 +951,54 @@ test("getPublicGraduationCurriculum keeps persistenceMode database on transient 
       process.env.DATABASE_URL = originalDatabaseUrl;
     }
   }
+});
+
+test("db persists category cumulative flag and migrates existing DB without cumulative column", async () => {
+  const mock = createInMemoryNeonMock({ hasLegacyTable: false });
+  mock.state.missingCumulativeColumn = true;
+  mock.state.belts.set("branca", {
+    slug: "branca",
+    name: "Branca",
+    grade: "10º e 9º gub",
+    belt_color: "white",
+    sort_order: 0,
+    is_custom_dan: false,
+  });
+  mock.state.categories.set("cat-fisico", {
+    id: "cat-fisico",
+    slug: "fisico",
+    name: "Físico",
+    description: "",
+    sort_order: 0,
+    visible: true,
+  });
+  mock.state.categories.set("cat-kibon-donjak", {
+    id: "cat-kibon-donjak",
+    slug: "kibon-donjak",
+    name: "Kibon Donjak",
+    description: "",
+    sort_order: 1,
+    visible: true,
+  });
+
+  const repo = createGraduationRepository(mock.sql);
+  const initial = await repo.readCurriculum();
+  assert.equal(initial.categories.find((c) => c.slug === "fisico")?.cumulative, false);
+  assert.equal(initial.categories.find((c) => c.slug === "kibon-donjak")?.cumulative, true);
+
+  const afterCreate = await repo.executeAction({
+    type: "create-category",
+    name: "Preparação Física Extra",
+    cumulative: false,
+  });
+  const created = afterCreate.categories.find((c) => c.name === "Preparação Física Extra");
+  assert.ok(created);
+  assert.equal(created.cumulative, false);
+
+  const afterToggle = await repo.executeAction({
+    type: "update-category",
+    categoryId: created.id,
+    patch: { cumulative: true },
+  });
+  assert.equal(afterToggle.categories.find((c) => c.id === created.id)?.cumulative, true);
 });

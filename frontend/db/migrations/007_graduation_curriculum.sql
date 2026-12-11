@@ -29,6 +29,7 @@ CREATE TABLE IF NOT EXISTS public.graduation_categories (
   description text NOT NULL DEFAULT '',
   sort_order integer NOT NULL CHECK (sort_order >= 0),
   visible boolean NOT NULL DEFAULT true,
+  cumulative boolean NOT NULL DEFAULT true,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 );

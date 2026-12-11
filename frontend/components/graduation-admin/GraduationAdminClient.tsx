@@ -758,6 +758,7 @@ export default function GraduationAdminClient({
     name: string;
     description: string;
     visible: boolean;
+    cumulative: boolean;
   }): Promise<boolean> {
     if (persistenceMode === "database") {
       if (sessionExpiredRef.current || isSavingRef.current) {
@@ -771,6 +772,7 @@ export default function GraduationAdminClient({
             name: input.name,
             description: input.description,
             visible: input.visible,
+            cumulative: input.cumulative,
           },
           `Categoria "${preview.category.name}" criada.`,
         );
@@ -797,7 +799,7 @@ export default function GraduationAdminClient({
 
   async function handleUpdateCategory(
     categoryId: string,
-    patch: { name?: string; description?: string; visible?: boolean },
+    patch: { name?: string; description?: string; visible?: boolean; cumulative?: boolean },
   ): Promise<boolean> {
     if (persistenceMode === "database") {
       if (sessionExpiredRef.current || isSavingRef.current) {
@@ -810,11 +812,21 @@ export default function GraduationAdminClient({
         if (
           patch.visible !== undefined &&
           patch.name === undefined &&
-          patch.description === undefined
+          patch.description === undefined &&
+          patch.cumulative === undefined
         ) {
           notice = patch.visible
             ? `Categoria "${updated?.name ?? ""}" exibida no público.`
             : `Categoria "${updated?.name ?? ""}" ocultada do público.`;
+        } else if (
+          patch.cumulative !== undefined &&
+          patch.name === undefined &&
+          patch.description === undefined &&
+          patch.visible === undefined
+        ) {
+          notice = patch.cumulative
+            ? `Categoria "${updated?.name ?? ""}" definida como cumulativa entre faixas.`
+            : `Categoria "${updated?.name ?? ""}" definida como apenas da faixa atual.`;
         }
         const result = await executeDatabaseAction(
           { type: "update-category", categoryId, patch },
@@ -835,11 +847,21 @@ export default function GraduationAdminClient({
       if (
         patch.visible !== undefined &&
         patch.name === undefined &&
-        patch.description === undefined
+        patch.description === undefined &&
+        patch.cumulative === undefined
       ) {
         notice = patch.visible
           ? `Categoria "${updated?.name ?? ""}" exibida no público.`
           : `Categoria "${updated?.name ?? ""}" ocultada do público.`;
+      } else if (
+        patch.cumulative !== undefined &&
+        patch.name === undefined &&
+        patch.description === undefined &&
+        patch.visible === undefined
+      ) {
+        notice = patch.cumulative
+          ? `Categoria "${updated?.name ?? ""}" definida como cumulativa entre faixas.`
+          : `Categoria "${updated?.name ?? ""}" definida como apenas da faixa atual.`;
       }
       return commitCurriculum(next, notice).ok;
     } catch (error) {
@@ -1287,10 +1309,18 @@ export default function GraduationAdminClient({
                     {sortedCategories.map((category, index) => (
                       <option key={category.id} value={category.id}>
                         {formatPosition(index)} {category.name}
+                        {category.cumulative ? "" : " (apenas da faixa)"}
                         {category.visible ? "" : " (oculta)"}
                       </option>
                     ))}
                   </select>
+
+                  {effectiveCategory && !effectiveCategory.cumulative ? (
+                    <p className="mt-2 rounded-xl border border-red/20 bg-red/5 px-3 py-2 font-sans text-[11px] leading-relaxed text-red-deep">
+                      Categoria apenas da faixa atual (não cumulativa). No exame, o aluno vê
+                      somente os itens cadastrados na própria faixa.
+                    </p>
+                  ) : null}
                 </div>
 
                 <div className="mt-5 border-t border-line pt-4">
@@ -1345,8 +1375,18 @@ export default function GraduationAdminClient({
                                 isSelected ? "text-white/90" : "text-navy-light"
                               }`}
                             >
-                              {formatCountLabel(counts.newCount, "novo", "novos")} ·{" "}
-                              {counts.cumulativeCount} no exame
+                              {effectiveCategory?.cumulative === false ? (
+                                formatCountLabel(
+                                  counts.newCount,
+                                  "item nesta faixa",
+                                  "itens nesta faixa",
+                                )
+                              ) : (
+                                <>
+                                  {formatCountLabel(counts.newCount, "novo", "novos")} ·{" "}
+                                  {counts.cumulativeCount} no exame
+                                </>
+                              )}
                             </p>
                           </button>
                         </li>

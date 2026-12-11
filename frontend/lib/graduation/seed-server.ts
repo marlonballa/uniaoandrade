@@ -94,6 +94,7 @@ export function buildInitialGraduationCurriculum(options?: {
       description: "",
       order,
       visible: true,
+      cumulative: slug !== "fisico",
     };
   });
 

@@ -347,3 +347,40 @@ test("parseGraduationAdminAction strictly rejects malformed payloads, invalid di
     );
   }
 });
+
+test("parseGraduationAdminAction and applyGraduationAction handle cumulative flag on create-category and update-category", () => {
+  const createParsed = parseGraduationAdminAction({
+    type: "create-category",
+    name: "Teste Físico",
+    cumulative: false,
+  });
+  assert.equal(createParsed.type, "create-category");
+  assert.equal(createParsed.cumulative, false);
+
+  const updateParsed = parseGraduationAdminAction({
+    type: "update-category",
+    categoryId: "cat-fisico",
+    patch: { cumulative: false },
+  });
+  assert.equal(updateParsed.type, "update-category");
+  assert.equal(updateParsed.patch.cumulative, false);
+
+  assert.throws(
+    () =>
+      parseGraduationAdminAction({
+        type: "create-category",
+        name: "Teste",
+        cumulative: "nao",
+      }),
+    GraduationValidationError,
+  );
+  assert.throws(
+    () =>
+      parseGraduationAdminAction({
+        type: "update-category",
+        categoryId: "cat-fisico",
+        patch: { cumulative: 0 },
+      }),
+    GraduationValidationError,
+  );
+});

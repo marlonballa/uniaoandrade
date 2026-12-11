@@ -653,3 +653,71 @@ test("permanentlyDeleteItem on an active middle item reindexes active siblings 0
     ],
   );
 });
+
+test("non-cumulative category shows only target belt items regardless of cumulative scope and toggles cleanly", () => {
+  let curriculum = createSampleCurriculum();
+  const fisicoId = getCategoryId(curriculum, "fisico");
+  const kibonId = getCategoryId(curriculum, "kibon-donjak");
+
+  curriculum = updateCategory(curriculum, fisicoId, { cumulative: false });
+  assert.equal(
+    curriculum.categories.find((category) => category.id === fisicoId)?.cumulative,
+    false,
+  );
+
+  curriculum = createItem(curriculum, {
+    categoryId: fisicoId,
+    beltSlug: "branca",
+    title: "15 flexões",
+  }).curriculum;
+  curriculum = createItem(curriculum, {
+    categoryId: fisicoId,
+    beltSlug: "verde",
+    title: "35 flexões",
+  }).curriculum;
+  curriculum = createItem(curriculum, {
+    categoryId: kibonId,
+    beltSlug: "branca",
+    title: "Arae Makki",
+  }).curriculum;
+  curriculum = createItem(curriculum, {
+    categoryId: kibonId,
+    beltSlug: "verde",
+    title: "Hansonnal Makki",
+  }).curriculum;
+
+  // On Verde: Fisico shows ONLY Verde's 35 flexoes (not Branca's 15 flexoes); Kibon Donjak stacks both!
+  const verdeView = buildCumulativeExamView(curriculum, "verde", { scope: "cumulative" });
+  const fisicoGroup = verdeView.groups.find((group) => group.category.id === fisicoId);
+  const kibonGroup = verdeView.groups.find((group) => group.category.id === kibonId);
+  assert.ok(fisicoGroup);
+  assert.ok(kibonGroup);
+  assert.deepEqual(
+    fisicoGroup.items.map((entry) => entry.item.title),
+    ["35 flexões"],
+  );
+  assert.equal(fisicoGroup.previousCount, 0);
+  assert.equal(fisicoGroup.newCount, 1);
+  assert.deepEqual(
+    kibonGroup.items.map((entry) => entry.item.title),
+    ["Arae Makki", "Hansonnal Makki"],
+  );
+
+  // On Amarela (no Fisico item for Amarela): Fisico is hidden even though Branca has one!
+  const amarelaView = buildCumulativeExamView(curriculum, "amarela", { scope: "cumulative" });
+  assert.equal(
+    amarelaView.groups.find((group) => group.category.id === fisicoId),
+    undefined,
+  );
+
+  // Creating a new category defaults cumulative to true, and supports cumulative: false
+  const createdNonCumulative = createCategory(curriculum, {
+    name: "Teste Físico Avançado",
+    cumulative: false,
+  });
+  assert.equal(createdNonCumulative.category.cumulative, false);
+  const createdDefault = createCategory(createdNonCumulative.curriculum, {
+    name: "Defesa Pessoal Extra",
+  });
+  assert.equal(createdDefault.category.cumulative, true);
+});
