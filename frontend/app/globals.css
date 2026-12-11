@@ -11,6 +11,20 @@
   --muted: oklch(0.44 0.02 264);
   --line: oklch(0.88 0.01 264);
   --surface: oklch(0.965 0.008 264);
+
+  --cat-cum-bg: #e7ecf8;
+  --cat-cum-bg-soft: #eef2fb;
+  --cat-cum-header: #dbe3f5;
+  --cat-cum-border: #9fb0dc;
+  --cat-cum-text: var(--navy-deep);
+  --cat-cum-muted: #394368;
+
+  --cat-single-bg: #fce9e8;
+  --cat-single-bg-soft: #fdf1f0;
+  --cat-single-header: #f9dad8;
+  --cat-single-border: #e09694;
+  --cat-single-text: #2a1010;
+  --cat-single-muted: #6e2b29;
 }
 
 @theme inline {
@@ -28,6 +42,56 @@
   --font-brand: var(--font-bevan);
   --font-display: var(--font-unbounded);
   --font-sans: var(--font-space-grotesk);
+}
+
+@layer components {
+  .graduation-card-cumulative {
+    background-color: var(--cat-cum-bg);
+    border-color: var(--cat-cum-border);
+    color: var(--cat-cum-text);
+  }
+
+  .graduation-card-cumulative-soft {
+    background-color: var(--cat-cum-bg-soft);
+    border-color: var(--cat-cum-border);
+    color: var(--cat-cum-text);
+  }
+
+  .graduation-card-cumulative-header {
+    background-color: var(--cat-cum-header);
+    border-color: var(--cat-cum-border);
+    color: var(--cat-cum-text);
+  }
+
+  .graduation-swatch-cumulative {
+    background-color: var(--cat-cum-bg);
+    border-color: var(--cat-cum-border);
+    color: var(--cat-cum-text);
+  }
+
+  .graduation-card-single {
+    background-color: var(--cat-single-bg);
+    border-color: var(--cat-single-border);
+    color: var(--cat-single-text);
+  }
+
+  .graduation-card-single-soft {
+    background-color: var(--cat-single-bg-soft);
+    border-color: var(--cat-single-border);
+    color: var(--cat-single-text);
+  }
+
+  .graduation-card-single-header {
+    background-color: var(--cat-single-header);
+    border-color: var(--cat-single-border);
+    color: var(--cat-single-text);
+  }
+
+  .graduation-swatch-single {
+    background-color: var(--cat-single-bg);
+    border-color: var(--cat-single-border);
+    color: var(--cat-single-text);
+  }
 }
 
 body {
