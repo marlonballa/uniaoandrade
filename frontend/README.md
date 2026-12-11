@@ -67,8 +67,37 @@ O editor altera os movimentos e vídeos correspondentes do post Kibon Donjak.
 Ao mover um movimento para o Arquivo, ele deixa de aparecer no artigo e fica
 disponível para restauração. A exclusão definitiva remove o item do Arquivo.
 As alterações salvas ficam no Neon e são usadas na página pública do artigo.
-Esta versão não cria publicações completas novas; ela gerencia o conteúdo
-técnico do post Kibon Donjak.
+O editor de Publicações também permite atualizar o texto e os blocos de mídia
+desse e dos demais artigos sem substituir o editor técnico especializado.
+
+## Eventos e publicações
+
+O painel em `/admin` agora separa **Eventos** (`/admin/events`) e
+**Publicações** (`/admin/publications`). Ambos usam a mesma senha e sessão da
+equipe. As categorias de eventos e de publicações são tabelas distintas no
+Neon e cada registro guarda uma referência à sua categoria.
+
+Os artigos existentes em `content/blog` são importados para o banco na primeira
+abertura dos painéis ou do blog. A importação não substitui registros que já
+foram editados no CMS. Rascunhos não aparecem no site; ao publicar, o artigo
+passa a usar a composição atual do blog, com blocos reordenáveis de texto,
+fotos, galerias e stories de vídeo. Os artigos técnicos importados mantêm seus
+guias; movimentos e vídeos do Kibon Donjak continuam no editor especializado
+em `/admin/blog`. Os arquivos Markdown permanecem como cópia de segurança e
+fallback de leitura caso o banco esteja temporariamente indisponível.
+
+Cada foto ou vídeo pode ser incluído por um endereço direto ou por envio de
+arquivo. Links de vídeo do YouTube são aceitos nos Stories, e álbuns
+compartilhados do Google Fotos podem ser adicionados como um bloco com link.
+Para habilitar o envio, conecte uma loja pública do Vercel Blob ao projeto da
+Vercel e cadastre `BLOB_READ_WRITE_TOKEN` nas variáveis do projeto. Sem esse
+token, os campos de link continuam funcionando. Fotos individuais externas
+precisam de um endereço direto de imagem.
+
+As migrações SQL estão em `db/migrations/006_blog_cms.sql`; as tabelas também
+são preparadas de forma idempotente pelo próprio painel para a conexão Neon já
+configurada. O evento Open Andrade 2026 é incluído na lista e mantém seu painel
+de inscrições existente em `/admin/open-andrade`.
 
 ## WhatsApp
 

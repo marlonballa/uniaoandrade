@@ -6,9 +6,30 @@ import type { BlogVideoStory } from "@/lib/blog";
 
 type VideoStoriesProps = {
   stories: BlogVideoStory[];
+  heading?: string;
+  description?: string;
 };
 
-export default function VideoStories({ stories }: VideoStoriesProps) {
+function youtubeId(value: string) {
+  try {
+    const url = new URL(value);
+    if (url.hostname === "youtu.be") return url.pathname.split("/").filter(Boolean)[0] ?? null;
+    if (url.hostname === "youtube.com" || url.hostname.endsWith(".youtube.com") || url.hostname === "youtube-nocookie.com" || url.hostname.endsWith(".youtube-nocookie.com")) {
+      if (url.pathname === "/watch") return url.searchParams.get("v");
+      const parts = url.pathname.split("/").filter(Boolean);
+      return ["shorts", "embed", "live"].includes(parts[0] ?? "") ? parts[1] ?? null : null;
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+export default function VideoStories({
+  stories,
+  heading = "Stories do festival",
+  description = "Toque em uma bolinha para assistir aos clipes agrupados por movimento.",
+}: VideoStoriesProps) {
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
   const [activeClipIndex, setActiveClipIndex] = useState(0);
   const [progress, setProgress] = useState(0);
@@ -29,7 +50,6 @@ export default function VideoStories({ stories }: VideoStoriesProps) {
   }, [activeIndex]);
 
   useEffect(() => {
-    setProgress(0);
     if (activeIndex === null || !activeClip) return;
 
     const video = videoRef.current;
@@ -56,6 +76,7 @@ export default function VideoStories({ stories }: VideoStoriesProps) {
   function goToPreviousStory() {
     if (activeIndex === null) return;
     if (activeClipIndex > 0) {
+      setProgress(0);
       setActiveClipIndex(activeClipIndex - 1);
       return;
     }
@@ -63,6 +84,7 @@ export default function VideoStories({ stories }: VideoStoriesProps) {
       if (videoRef.current) videoRef.current.currentTime = 0;
       return;
     }
+    setProgress(0);
     setActiveIndex(activeIndex - 1);
     setActiveClipIndex(stories[activeIndex - 1].clips.length - 1);
   }
@@ -70,6 +92,7 @@ export default function VideoStories({ stories }: VideoStoriesProps) {
   function goToNextStory() {
     if (activeIndex === null) return;
     if (activeStory && activeClipIndex < activeStory.clips.length - 1) {
+      setProgress(0);
       setActiveClipIndex(activeClipIndex + 1);
       return;
     }
@@ -77,6 +100,7 @@ export default function VideoStories({ stories }: VideoStoriesProps) {
       closeStory();
       return;
     }
+    setProgress(0);
     setActiveIndex(activeIndex + 1);
     setActiveClipIndex(0);
   }
@@ -86,10 +110,10 @@ export default function VideoStories({ stories }: VideoStoriesProps) {
       <div className="mx-auto max-w-[1200px]">
         <div className="max-w-[440px]">
           <h2 id="festival-stories-heading" className="font-display text-xl text-paper sm:text-2xl">
-            Stories do festival
+            {heading}
           </h2>
           <p className="mt-2 font-sans text-sm leading-relaxed text-white/70">
-            Toque em uma bolinha para assistir aos clipes agrupados por movimento.
+            {description}
           </p>
         </div>
 
@@ -104,13 +128,21 @@ export default function VideoStories({ stories }: VideoStoriesProps) {
             >
               <span className="relative block size-[76px] rounded-full border-[3px] border-red p-[3px] motion-safe:transition-transform motion-safe:duration-300 group-hover:scale-[1.06]">
                 <span className="relative block size-full overflow-hidden rounded-full bg-navy-deep">
-                  <Image
+                  {story.clips[0].poster ? <Image
                     src={story.clips[0].poster}
                     alt=""
                     fill
                     sizes="84px"
+                    unoptimized
                     className="object-cover"
-                  />
+                  /> : youtubeId(story.clips[0].video) ? <Image
+                    src={`https://img.youtube.com/vi/${youtubeId(story.clips[0].video)}/hqdefault.jpg`}
+                    alt=""
+                    fill
+                    sizes="84px"
+                    unoptimized
+                    className="object-cover"
+                  /> : <span aria-hidden="true" className="absolute inset-0 grid place-items-center bg-navy text-paper/80"><span className="text-2xl">▶</span></span>}
                 </span>
                 <span className="absolute bottom-0 right-0 grid size-7 place-items-center rounded-full border-2 border-surface bg-navy-deep text-paper">
                   <svg
@@ -145,11 +177,18 @@ export default function VideoStories({ stories }: VideoStoriesProps) {
       >
         {activeStory && activeClip && activeIndex !== null && (
           <div className="relative aspect-[9/16] max-h-[90dvh] w-full overflow-hidden bg-navy-deep">
-            <video
+            {youtubeId(activeClip.video) ? <iframe
+              key={`${activeIndex}-${activeClipIndex}-${activeClip.video}`}
+              src={`https://www.youtube-nocookie.com/embed/${youtubeId(activeClip.video)}?autoplay=1&mute=1&rel=0`}
+              title={activeClip.alt || activeStory.title}
+              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+              allowFullScreen
+              className="absolute inset-0 size-full border-0 bg-black"
+            /> : <video
               key={`${activeIndex}-${activeClipIndex}-${activeClip.video}`}
               ref={videoRef}
               src={activeClip.video}
-              poster={activeClip.poster}
+              poster={activeClip.poster || undefined}
               controls
               autoPlay
               muted
@@ -163,7 +202,7 @@ export default function VideoStories({ stories }: VideoStoriesProps) {
               className="absolute inset-0 size-full bg-black object-contain"
             >
               Seu navegador não conseguiu reproduzir este vídeo.
-            </video>
+            </video>}
 
             <div className="pointer-events-none absolute inset-x-3 top-3 z-10 flex gap-1">
               {activeStory.clips.map((clip, index) => {

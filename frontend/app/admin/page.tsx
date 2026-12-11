@@ -12,16 +12,22 @@ export const metadata: Metadata = {
 
 const tools = [
   {
-    href: "/admin/open-andrade",
+    href: "/admin/events",
     eyebrow: "Eventos",
     title: "Eventos",
-    description: "Acompanhe as inscrições e os pagamentos do Open Andrade.",
+    description: "Crie e organize exames, festivais e outras atividades da União Andrade.",
   },
   {
-    href: "/admin/blog",
+    href: "/admin/publications",
     eyebrow: "Publicações",
     title: "Publicações",
-    description: "Edite os movimentos, vídeos e o Arquivo do Kibon Donjak.",
+    description: "Crie artigos com texto, fotos, galerias e stories, organize categorias e publique quando estiverem prontos.",
+  },
+  {
+    href: "/admin/graduacao",
+    eyebrow: "Graduação",
+    title: "Graduação",
+    description: "Gerencie categorias do exame, faixas e Dans, movimentos, ordem de execução e vídeos de estudo.",
   },
 ];
 
@@ -52,10 +58,10 @@ export default async function AdminHomePage() {
           <p className="font-sans text-xs font-semibold uppercase tracking-[0.17em] text-red">Administração</p>
           <h1 className="mt-2 font-display text-3xl text-ink sm:text-4xl">O que você quer gerenciar?</h1>
           <p className="mt-3 max-w-[620px] font-sans text-base leading-relaxed text-muted">
-            Acesse os painéis de Eventos e Publicações da União Andrade.
+            Acesse os painéis de Eventos, Publicações e Graduação da União Andrade.
           </p>
 
-          <div className="mt-8 grid gap-4 md:grid-cols-2">
+          <div className="mt-8 grid gap-4 md:grid-cols-3">
             {tools.map((tool) => (
               <Link
                 key={tool.href}

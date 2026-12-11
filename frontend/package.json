@@ -7,22 +7,25 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "node --test lib/open-andrade/pix.test.mjs"
+    "test": "node --test lib/open-andrade/pix.test.mjs lib/graduation/rules.test.mjs lib/graduation/actions.test.mjs lib/graduation/seed-server.test.mjs lib/graduation/storage.test.mjs lib/graduation/db.test.mjs lib/graduation/api-client.test.mjs"
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.2.0",
+    "@vercel/blob": "^2.9.0",
     "gray-matter": "^4.0.3",
     "marked": "^18.0.11",
     "next": "16.3.3",
     "qrcode.react": "^4.2.0",
     "react": "19.2.8",
-    "react-dom": "19.2.8"
+    "react-dom": "19.2.8",
+    "sanitize-html": "^2.18.1"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4",
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "@types/sanitize-html": "^2.16.2",
     "eslint": "^9",
     "eslint-config-next": "16.3.3",
     "tailwindcss": "^4",

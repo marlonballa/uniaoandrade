@@ -8,6 +8,28 @@ export type RateLimitResult = {
   retryAfterSeconds: number;
 };
 
+const localBuckets = new Map<string, { windowStartedAt: number; requestCount: number }>();
+
+function consumeLocalRateLimit(
+  purpose: "registration" | "admin-login" | "admin-delete",
+  limit: number,
+  windowSeconds: number,
+): RateLimitResult {
+  const now = Date.now();
+  const current = localBuckets.get(purpose);
+  const windowMs = windowSeconds * 1000;
+  const bucket = !current || current.windowStartedAt <= now - windowMs
+    ? { windowStartedAt: now, requestCount: 1 }
+    : { ...current, requestCount: current.requestCount + 1 };
+
+  localBuckets.set(purpose, bucket);
+
+  return {
+    allowed: bucket.requestCount <= limit,
+    retryAfterSeconds: Math.max(1, Math.ceil((bucket.windowStartedAt + windowMs - now) / 1000)),
+  };
+}
+
 export async function consumeRateLimit(
   request: Request,
   purpose: "registration" | "admin-login" | "admin-delete",
@@ -17,6 +39,10 @@ export async function consumeRateLimit(
   const secret = process.env.OPEN_ANDRADE_SESSION_SECRET;
   if (!secret || Buffer.byteLength(secret, "utf8") < 32) {
     throw new Error("OPEN_ANDRADE_SESSION_SECRET não configurado");
+  }
+
+  if (process.env.NODE_ENV !== "production" && !process.env.DATABASE_URL?.trim()) {
+    return consumeLocalRateLimit(purpose, limit, windowSeconds);
   }
 
   const trustedIpHeader = process.env.VERCEL === "1"

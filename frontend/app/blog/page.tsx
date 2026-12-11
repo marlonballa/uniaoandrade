@@ -2,7 +2,10 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
-import { getAllPosts, CLUSTER_LABELS, type BlogCluster } from "@/lib/blog";
+import { connection } from "next/server";
+import { CLUSTER_LABELS } from "@/lib/blog";
+import { getPublicCmsPosts } from "@/lib/cms";
+import { GRADUATION_MIGRATED_BLOG_SLUGS } from "@/lib/graduation/constants";
 import { getRoute } from "@/lib/routes";
 
 const route = getRoute("/blog");
@@ -13,8 +16,6 @@ export const metadata: Metadata = {
   alternates: { canonical: route.href },
 };
 
-const CLUSTER_ORDER: BlogCluster[] = ["infantil", "adulto", "tecnico"];
-
 function formatDate(date: string) {
   return new Date(`${date}T00:00:00`).toLocaleDateString("pt-BR", {
     day: "2-digit",
@@ -23,8 +24,14 @@ function formatDate(date: string) {
   });
 }
 
-export default function BlogPage() {
-  const posts = getAllPosts();
+export default async function BlogPage() {
+  await connection();
+  const allPosts = await getPublicCmsPosts();
+  const posts = allPosts.filter(
+    (post) => !Object.prototype.hasOwnProperty.call(GRADUATION_MIGRATED_BLOG_SLUGS, post.slug),
+  );
+  const categoryLabel = (post: (typeof posts)[number]) => post.categoryName || CLUSTER_LABELS[post.cluster];
+  const categories = [...new Set(posts.map(categoryLabel))];
 
   return (
     <>
@@ -46,18 +53,17 @@ export default function BlogPage() {
           </div>
         </section>
 
-        {CLUSTER_ORDER.map((cluster, i) => {
-          const clusterPosts = posts.filter((post) => post.cluster === cluster);
-          if (clusterPosts.length === 0) return null;
+        {categories.map((category, i) => {
+          const categoryPosts = posts.filter((post) => categoryLabel(post) === category);
 
           return (
-            <section key={cluster} className={`px-6 py-16 sm:px-10 lg:px-18 ${i % 2 === 1 ? "bg-surface" : ""}`}>
+            <section key={category} className={`px-6 py-16 sm:px-10 lg:px-18 ${i % 2 === 1 ? "bg-surface" : ""}`}>
               <div className="mx-auto max-w-[1200px]">
                 <h2 className="font-display text-2xl text-ink sm:text-3xl">
-                  {CLUSTER_LABELS[cluster]}
+                  {category}
                 </h2>
                 <div className="mt-8 grid grid-cols-1 gap-6 sm:grid-cols-3">
-                  {clusterPosts.map((post) => (
+                  {categoryPosts.map((post) => (
                     <Link
                       key={post.slug}
                       href={`/blog/${post.slug}`}

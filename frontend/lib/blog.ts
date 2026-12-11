@@ -37,6 +37,15 @@ export type BlogVideoStory = {
   clips: BlogVideoClip[];
 };
 
+export type BlogContentBlock =
+  | { id: string; type: "text"; markdown: string }
+  | { id: string; type: "image"; src: string; alt: string; caption: string }
+  | { id: string; type: "gallery"; title: string; images: BlogGalleryImage[] }
+  | { id: string; type: "photo-album"; title: string; description: string; url: string }
+  | { id: string; type: "stories"; placement?: "hero" | "inline"; title: string; description: string; stories: BlogVideoStory[] }
+  | { id: string; type: "donjak-guide"; levels: BeltLevel[] }
+  | { id: string; type: "bal-ki-sul-guide"; levels: BeltLevel[] };
+
 export type BeltColor =
   | "white"
   | "yellow"
@@ -73,6 +82,7 @@ export type BlogPost = {
   description: string;
   date: string;
   cluster: BlogCluster;
+  categoryName?: string;
   relatedHref: string;
   relatedLabel: string;
   content: string;
@@ -84,6 +94,7 @@ export type BlogPost = {
   videoStories: BlogVideoStory[];
   donjakLevels: BeltLevel[];
   balKiSulLevels: BeltLevel[];
+  contentBlocks?: BlogContentBlock[];
 };
 
 export function getAllPosts(): BlogPost[] {
