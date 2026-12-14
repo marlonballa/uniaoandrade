@@ -701,3 +701,25 @@ test("sem subtitles: bloco so de Kibon enche 10 com formatos de midia e order", 
     assert.equal(block[9].format, "order");
   }
 });
+
+test("onlyItemIds: bloco usa so formatos de resposta unica de itens do conjunto", () => {
+  const c = makeCurriculum();
+  const ids = c.items.filter((i) => i.categoryId === "cat-kibon").slice(0, 3).map((i) => i.id);
+  for (const seed of [1, 2, 3, 4]) {
+    const block = buildStudyBlock(c, "verde", { categoryId: "cat-kibon", rng: createRng(seed), onlyItemIds: ids });
+    assert.ok(block.length > 0, `seed ${seed}`);
+    assert.ok(
+      block.every((e) => ["choice", "media-to-name", "name-to-media"].includes(e.format) && ids.includes(e.itemId)),
+      `seed ${seed}`,
+    );
+  }
+});
+
+test("no maximo 3 exercicios order por bloco, inclusive via fallback", () => {
+  for (const seed of [1, 2, 3, 4, 5, 6]) {
+    for (const categoryId of [null, "cat-kibon", "cat-bks"]) {
+      const block = buildStudyBlock(makeNoSubtitleCurriculum(), "branca", { categoryId, rng: createRng(seed) });
+      assert.ok(block.filter((e) => e.format === "order").length <= 3, `seed ${seed} cat ${categoryId}`);
+    }
+  }
+});

@@ -29,6 +29,7 @@ type BlockPlayerProps = {
 };
 
 type PlayState = {
+  id: number;
   session: BlockSession;
   startedAt: number;
 };
@@ -61,7 +62,8 @@ export default function BlockPlayer({
 }: BlockPlayerProps) {
   // null = ainda não montou no cliente (evita divergência de hidratação com a semente aleatória).
   const [play, setPlay] = useState<PlayState | null>(null);
-  const reportedRef = useRef(false);
+  const reportedPlayIdRef = useRef<number | null>(null);
+  const playIdRef = useRef(0);
   const [newBlockTick, setNewBlockTick] = useState(0);
   const initialOnlyRef = useRef(onlyItemIds);
 
@@ -72,8 +74,8 @@ export default function BlockPlayer({
       rng: createRng(randomSeed()),
       onlyItemIds: only,
     });
-    reportedRef.current = false;
-    setPlay({ session: createBlockSession(exercises), startedAt: performance.now() });
+    playIdRef.current += 1;
+    setPlay({ id: playIdRef.current, session: createBlockSession(exercises), startedAt: performance.now() });
   }, [curriculum, beltSlug, categoryId, newBlockTick]);
 
   const belt = curriculum.belts.find((b) => b.slug === beltSlug);
@@ -89,9 +91,11 @@ export default function BlockPlayer({
   const finished = session !== null && summary !== null && summary.finished && session.queue.length > 0;
 
   // Envia o relatório uma única vez, sem bloquear a tela e ignorando falhas.
+  const finishedPlayId = finished && play ? play.id : null;
   useEffect(() => {
-    if (!play || !finished || !summary || reportedRef.current) return;
-    reportedRef.current = true;
+    if (!play || finishedPlayId === null || !summary) return;
+    if (reportedPlayIdRef.current === finishedPlayId) return;
+    reportedPlayIdRef.current = finishedPlayId;
     try {
       const report = buildStudyReport({
         mode: "block",
@@ -113,7 +117,9 @@ export default function BlockPlayer({
     } catch {
       // Falha ao montar ou enviar o relatório nunca interrompe o estudo.
     }
-  }, [play, finished, summary, beltSlug, categoryId]);
+    // Depende só do id do bloco concluído: summary/play mudam de identidade a cada render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [finishedPlayId]);
 
   const weakItems = useMemo<WeakItemView[]>(() => {
     if (!session || !finished) return [];

@@ -29,6 +29,7 @@ export const BLOCK_FORMAT_SEQUENCE: readonly StudyFormat[] = [
 ];
 
 const OTHER_ATTEMPTS = 8;
+const MAX_ORDER_PER_BLOCK = 3;
 
 type SingleFormat = "choice" | "media-to-name" | "name-to-media";
 
@@ -72,10 +73,12 @@ export function buildStudyBlock(
   const slots: (StudyExercise | null)[] = new Array(size).fill(null);
   const usedItemIds = new Set<string>();
   const usedExerciseIds = new Set<string>();
+  let orderCount = 0;
 
   const accept = (index: number, exercise: StudyExercise | null): boolean => {
     if (!exercise || usedExerciseIds.has(exercise.id)) return false;
     usedExerciseIds.add(exercise.id);
+    if (exercise.format === "order") orderCount += 1;
     slots[index] = exercise;
     return true;
   };
@@ -97,11 +100,12 @@ export function buildStudyBlock(
 
   const tryOther = (index: number, format: StudyFormat, category: string): boolean => {
     if (!(formatsByCategory.get(category) ?? []).includes(format)) return false;
+    // Com itens específicos (revisão de fracos) só há formatos de resposta única.
+    if (onlySet) return false;
+    if (format === "order" && orderCount >= MAX_ORDER_PER_BLOCK) return false;
     const prefer =
       format === "match" || format === "memory"
-        ? onlySet
-          ? [...onlySet]
-          : pool.filter((e) => e.category.id === category && e.isNew).map((e) => e.item.id)
+        ? pool.filter((e) => e.category.id === category && e.isNew).map((e) => e.item.id)
         : [];
     // Os construtores sorteiam o conjunto de itens; algumas tentativas evitam ids repetidos.
     for (let attempt = 0; attempt < OTHER_ATTEMPTS; attempt += 1) {
