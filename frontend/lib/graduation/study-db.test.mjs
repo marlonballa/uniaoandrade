@@ -82,7 +82,10 @@ test("saveReport emite uma transação com insert de sessão e insert em lote de
   assert.equal(transactions.length, 1);
   assert.equal(transactions[0].length, 2);
   const ddl = calls.filter((c) => /CREATE (TABLE|INDEX) IF NOT EXISTS/.test(c.text));
-  assert.ok(ddl.length >= 4);
+  assert.ok(ddl.length >= 5);
+  assert.ok(ddl.some((c) => /graduation_study_answers_session_id_idx[\s\S]*\(session_id\)/.test(c.text)));
+  const migration = fs.readFileSync(path.resolve(testDirectory, "../../db/migrations/009_graduation_study_reports.sql"), "utf8");
+  assert.match(migration, /graduation_study_answers_session_id_idx\s+ON public\.graduation_study_answers \(session_id\)/);
 
   const sessionInsert = calls.find((c) => c.text.includes("INSERT INTO public.graduation_study_sessions"));
   assert.ok(sessionInsert.text.includes("ON CONFLICT (session_id) DO NOTHING"));

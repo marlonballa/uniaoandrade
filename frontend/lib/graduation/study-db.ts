@@ -54,6 +54,10 @@ export function createStudyRepository(sql: GraduationSqlClient): StudyRepository
       CREATE INDEX IF NOT EXISTS graduation_study_answers_item_id_idx
         ON public.graduation_study_answers (item_id)
     `;
+    await sql`
+      CREATE INDEX IF NOT EXISTS graduation_study_answers_session_id_idx
+        ON public.graduation_study_answers (session_id)
+    `;
   }
 
   function ensureSchema(): Promise<void> {

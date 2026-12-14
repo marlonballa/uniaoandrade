@@ -28,3 +28,6 @@ CREATE INDEX IF NOT EXISTS graduation_study_sessions_created_at_idx
 
 CREATE INDEX IF NOT EXISTS graduation_study_answers_item_id_idx
   ON public.graduation_study_answers (item_id);
+
+CREATE INDEX IF NOT EXISTS graduation_study_answers_session_id_idx
+  ON public.graduation_study_answers (session_id);
