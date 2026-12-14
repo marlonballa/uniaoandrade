@@ -12,7 +12,7 @@ import { createRng } from "@/lib/graduation/study-random";
 import type { StudyFormat } from "@/lib/graduation/study-types";
 import type { GraduationCurriculum } from "@/lib/graduation/types";
 
-const FORMAT_LABELS: Record<StudyFormat, string> = {
+export const FORMAT_LABELS: Record<StudyFormat, string> = {
   choice: "Escolha",
   "media-to-name": "Vídeo ou imagem para nome",
   "name-to-media": "Nome para vídeo ou imagem",

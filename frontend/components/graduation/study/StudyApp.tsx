@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useState } from "react";
 import { resolveStudyBelt } from "@/lib/graduation/study-catalog";
 import type { GraduationCurriculum } from "@/lib/graduation/types";
+import BlockPlayer from "./BlockPlayer";
 import StudyHome from "./StudyHome";
 
 type StudyScreen =
@@ -43,14 +44,25 @@ export default function StudyApp({ curriculum, initialBeltSlug }: StudyAppProps)
     );
   }
 
-  // Painel temporário: as Tasks 9 e 10 substituem estas telas pelo bloco e pelo teste.
+  if (screen.kind === "block") {
+    return (
+      <BlockPlayer
+        curriculum={curriculum}
+        beltSlug={beltSlug}
+        categoryId={screen.categoryId}
+        onlyItemIds={screen.onlyItemIds}
+        onExit={() => setScreen({ kind: "home" })}
+        onStartTest={() => setScreen({ kind: "test" })}
+      />
+    );
+  }
+
+  // Painel temporário: a Task 10 substitui esta tela pelo teste.
   return (
     <main className="bg-paper px-6 pb-16 pt-32 sm:px-10">
       <div className="mx-auto max-w-[640px]">
         <p className="font-sans text-base text-ink">
-          {screen.kind === "test"
-            ? "O Teste de Assimilação estará disponível em breve."
-            : "O bloco de treino estará disponível em breve."}
+          O Teste de Assimilação estará disponível em breve.
         </p>
         <button
           type="button"
