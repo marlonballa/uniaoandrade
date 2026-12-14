@@ -632,3 +632,36 @@ test("summarizeAssessment: erro conta por categoria e missedItemIds; sem respost
   assert.ok(s.missedItemIds.includes(kibon[0].itemId) && s.missedItemIds.includes(kibon[1].itemId));
   assert.equal(s.byCategory.reduce((n, x) => n + x.total, 0), exercises.length);
 });
+
+// ---- Task 7: catalogo da tela de entrada ----
+const { resolveStudyBelt, listStudyBlocks, isAssessmentAvailable } = loadModule("./study-catalog.ts");
+
+test("resolveStudyBelt cai na primeira faixa quando o slug e invalido ou ausente", () => {
+  const c = makeCurriculum();
+  assert.equal(resolveStudyBelt(c, "nao-existe").slug, "branca");
+  assert.equal(resolveStudyBelt(c, undefined).slug, "branca");
+  assert.equal(resolveStudyBelt(c, "verde").slug, "verde");
+});
+
+test("listStudyBlocks comeca por Misturado e omite categorias ocultas", () => {
+  const c = makeCurriculum();
+  const blocks = listStudyBlocks(c, "verde");
+  assert.equal(blocks[0].categoryId, null);
+  assert.equal(blocks[0].title, "Misturado");
+  assert.equal(blocks[0].totalCount, 11);
+  assert.equal(blocks[0].newCount, 6);
+  assert.ok(!blocks.some((b) => b.categoryId === "cat-oculta"));
+  const kibon = blocks.find((b) => b.categoryId === "cat-kibon");
+  assert.equal(kibon.title, "Kibon Donjak");
+  assert.equal(kibon.totalCount, 9);
+  assert.equal(kibon.newCount, 4);
+  assert.ok(kibon.formats.includes("choice"));
+});
+
+test("isAssessmentAvailable exige o minimo de itens", () => {
+  const c = makeCurriculum();
+  assert.equal(isAssessmentAvailable(c, "verde"), true);
+  const small = { ...c, items: c.items.filter((i) => i.categoryId === "cat-kibon").slice(0, 2) };
+  assert.equal(isAssessmentAvailable(small, "branca"), false);
+  assert.deepEqual(listStudyBlocks({ ...small, items: [] }, "branca"), []);
+});

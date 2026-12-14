@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import { STUDY_CHECKLIST_STORAGE_KEY } from "@/lib/graduation/constants";
 import type { GraduationPersistenceMode } from "@/lib/graduation/db";
@@ -677,6 +678,13 @@ export default function GraduationHub({
               Explorar por categoria
             </button>
           </div>
+
+          <Link
+            href={`/graduacao/treinar?faixa=${encodeURIComponent(effectiveBeltSlug)}`}
+            className="mt-4 inline-flex min-h-[44px] items-center rounded-xl border border-white/25 px-5 py-3 font-sans text-sm font-semibold text-paper transition-colors hover:bg-white/10 sm:ml-3 sm:mt-0 sm:align-top"
+          >
+            Treinar e testar
+          </Link>
         </div>
       </section>
 
