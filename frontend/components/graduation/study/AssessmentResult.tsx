@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { YouTubeEmbedModal } from "@/components/graduation/MediaModals";
 import { KUMON_GROUP_LABELS, type KumonGroup } from "@/lib/graduation/study-assessment";
+import { focusOnMount } from "./ExerciseShared";
 import KumonChart from "./KumonChart";
 
 export type MissedItemView = { itemId: string; title: string; videoId: string | null };
@@ -62,7 +63,9 @@ export default function AssessmentResult({
           <p className="font-sans text-[11px] font-semibold uppercase tracking-[0.18em] text-white/80">
             Teste de Assimilação · {beltName}
           </p>
-          <h1 className="mt-3 font-display text-[34px] leading-tight">Grupo {group}</h1>
+          <h1 ref={focusOnMount} tabIndex={-1} className="mt-3 font-display text-[34px] leading-tight outline-none">
+            Grupo {group}
+          </h1>
           <p className="mt-2 font-sans text-base text-white/90">{KUMON_GROUP_LABELS[group]}</p>
         </div>
       </header>

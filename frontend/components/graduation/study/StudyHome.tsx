@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import {
   isAssessmentAvailable,
   listStudyBlocks,
@@ -56,11 +56,33 @@ export default function StudyHome({
     [assessmentAvailable, curriculum, belt.slug],
   );
 
+  // Na tela estreita, a faixa escolhida pode ficar fora da fileira rolável: traz o chip para o centro.
+  const beltRowRef = useRef<HTMLDivElement>(null);
+  const selectedChipRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const row = beltRowRef.current;
+    const chip = selectedChipRef.current;
+    if (!row || !chip) return;
+    const rowBox = row.getBoundingClientRect();
+    const chipBox = chip.getBoundingClientRect();
+    row.scrollLeft += chipBox.left - rowBox.left - (rowBox.width - chipBox.width) / 2;
+  }, [belt.slug]);
+
   const newCount = pool.filter((entry) => entry.isNew).length;
   const previousCount = pool.length - newCount;
   const questionCount = assessment?.exercises.length ?? 0;
   const minutes = assessment ? Math.max(1, Math.round(assessment.standardMs / 60000)) : 0;
   const testEnabled = assessmentAvailable && assessment !== null;
+  const testCategoryNames = useMemo(() => {
+    if (!assessment) return [];
+    const ids = new Set(assessment.exercises.map((exercise) => exercise.categoryId));
+    return curriculum.categories.filter((category) => ids.has(category.id)).map((category) => category.name);
+  }, [assessment, curriculum.categories]);
+  const questionLabel = questionCount === 1 ? "1 pergunta" : `${questionCount} perguntas`;
+  const testScope =
+    testCategoryNames.length === 1
+      ? `${questionLabel} de ${testCategoryNames[0]}`
+      : `${questionLabel} de ${testCategoryNames.length} categorias`;
 
   return (
     <main>
@@ -83,6 +105,7 @@ export default function StudyHome({
           </p>
 
           <div
+            ref={beltRowRef}
             role="group"
             aria-label="Escolha a faixa"
             className="-mx-6 mt-6 flex gap-2 overflow-x-auto px-6 pb-1 sm:mx-0 sm:px-0"
@@ -92,6 +115,7 @@ export default function StudyHome({
               return (
                 <button
                   key={option.slug}
+                  ref={selected ? selectedChipRef : undefined}
                   type="button"
                   aria-pressed={selected}
                   onClick={() => onSelectBelt(option.slug)}
@@ -118,8 +142,7 @@ export default function StudyHome({
             <h2 className="mt-2 font-display text-xl leading-tight">Teste de Assimilação</h2>
             {testEnabled ? (
               <p className="mt-3 font-sans text-base leading-relaxed text-white/80">
-                {questionCount} perguntas de todas as categorias, tempo padrão de {minutes} min. No
-                fim, seu Grupo de 1 a 4.
+                {testScope}, tempo padrão de {minutes} min. No fim, seu Grupo de 1 a 4.
               </p>
             ) : (
               <p className="mt-3 font-sans text-base leading-relaxed text-white/80">
@@ -137,7 +160,7 @@ export default function StudyHome({
           </div>
 
           <h2 className="mt-10 font-display text-xl leading-tight text-ink">
-            Treinar em blocos rápidos
+            Treinar em blocos curtos
           </h2>
           <p className="mt-2 font-sans text-base text-muted">
             Cerca de 10 exercícios, sem cronômetro, no seu tempo.

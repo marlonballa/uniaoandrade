@@ -7,6 +7,7 @@ import {
   createBlockSession,
   currentExercise,
   getBlockSummary,
+  itemWasWrong,
   type BlockSession,
 } from "@/lib/graduation/study-block";
 import { buildStudyPool } from "@/lib/graduation/study-pool";
@@ -16,7 +17,7 @@ import type { StudyAnswer, StudyExercise } from "@/lib/graduation/study-types";
 import type { GraduationCurriculum } from "@/lib/graduation/types";
 import BlockSummary, { type WeakItemView } from "./BlockSummary";
 import ExerciseRenderer from "./ExerciseRenderer";
-import type { ExerciseResult } from "./ExerciseShared";
+import { focusOnMount, type ExerciseResult } from "./ExerciseShared";
 import StudyProgressBar from "./StudyProgressBar";
 
 type BlockPlayerProps = {
@@ -34,14 +35,17 @@ type PlayState = {
   startedAt: number;
 };
 
-function answerItems(exercise: StudyExercise): StudyAnswer["items"] {
-  if ("pairs" in exercise) {
-    return exercise.pairs.map((pair) => ({ itemId: pair.itemId, itemBeltSlug: pair.itemBeltSlug }));
-  }
-  if ("steps" in exercise) {
-    return exercise.steps.map((step) => ({ itemId: step.itemId, itemBeltSlug: step.itemBeltSlug }));
-  }
-  return [{ itemId: exercise.itemId, itemBeltSlug: exercise.itemBeltSlug }];
+function answerItems(exercise: StudyExercise, result: ExerciseResult): StudyAnswer["items"] {
+  const items =
+    "pairs" in exercise
+      ? exercise.pairs.map((pair) => ({ itemId: pair.itemId, itemBeltSlug: pair.itemBeltSlug }))
+      : "steps" in exercise
+        ? exercise.steps.map((step) => ({ itemId: step.itemId, itemBeltSlug: step.itemBeltSlug }))
+        : [{ itemId: exercise.itemId, itemBeltSlug: exercise.itemBeltSlug }];
+  if (!result.wrongItemIds) return items;
+  // Acerto por item: só os itens apontados pelo exercício contam como erro.
+  const wrong = new Set(result.wrongItemIds);
+  return items.map((item) => ({ ...item, correct: !wrong.has(item.itemId) }));
 }
 
 function CloseIcon() {
@@ -127,9 +131,10 @@ export default function BlockPlayer({
     const byId = new Map(pool.map((entry) => [entry.item.id, entry.item]));
     const formatByItem = new Map<string, StudyAnswer["format"]>();
     for (const answer of session.answers) {
-      if (answer.correct) continue;
-      for (const { itemId } of answer.items) {
-        if (!formatByItem.has(itemId)) formatByItem.set(itemId, answer.format);
+      for (const item of answer.items) {
+        if (itemWasWrong(answer, item) && !formatByItem.has(item.itemId)) {
+          formatByItem.set(item.itemId, answer.format);
+        }
       }
     }
     const list: WeakItemView[] = [];
@@ -152,7 +157,7 @@ export default function BlockPlayer({
           exerciseId: current.id,
           format: current.format,
           categoryId: current.categoryId,
-          items: answerItems(current),
+          items: answerItems(current, result),
           correct: result.correct,
           responseMs: result.responseMs,
         };
@@ -166,7 +171,7 @@ export default function BlockPlayer({
 
   if (!play || !session) {
     return (
-      <div className={shell} aria-busy="true">
+      <div ref={focusOnMount} tabIndex={-1} className={`${shell} outline-none`} aria-busy="true">
         <p role="status" className="px-6 pt-32 text-center font-sans text-base text-muted">
           Preparando o bloco...
         </p>
@@ -176,7 +181,7 @@ export default function BlockPlayer({
 
   if (session.queue.length === 0) {
     return (
-      <div className={shell}>
+      <div ref={focusOnMount} tabIndex={-1} className={`${shell} outline-none`}>
         <div className="mx-auto max-w-[640px] px-6 pt-32">
           <p className="font-sans text-base text-ink">
             Esta categoria ainda não tem itens suficientes para treinar nesta faixa.

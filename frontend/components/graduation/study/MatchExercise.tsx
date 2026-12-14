@@ -24,7 +24,9 @@ export default function MatchExercise({
   const [leftPick, setLeftPick] = useState<number | null>(null);
   const [done, setDone] = useState<Set<number>>(new Set());
   const [flash, setFlash] = useState<{ left: number; right: number } | null>(null);
-  const [hadMistake, setHadMistake] = useState(false);
+  // Só os itens dos pares trocados contam como erro.
+  const [wrongItemIds, setWrongItemIds] = useState<string[]>([]);
+  const hadMistake = wrongItemIds.length > 0;
   const [finalMs, setFinalMs] = useState<number | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -46,7 +48,8 @@ export default function MatchExercise({
       setLeftPick(null);
       if (next.size === exercise.pairs.length) setFinalMs(elapsed());
     } else {
-      setHadMistake(true);
+      const swapped = [exercise.pairs[leftPick].itemId, exercise.pairs[rightIndex].itemId];
+      setWrongItemIds((ids) => [...new Set([...ids, ...swapped])]);
       setFlash({ left: leftPick, right: rightIndex });
       setLeftPick(null);
       timer.current = setTimeout(() => setFlash(null), 700);
@@ -71,7 +74,7 @@ export default function MatchExercise({
             title={immediate ? (hadMistake ? "Quase" : "Correto") : undefined}
             note={immediate ? (hadMistake ? "Todos os pares foram feitos, com algumas trocas." : undefined) : undefined}
             actionLabel={immediate ? "Continuar" : "Próxima"}
-            onAction={() => onAnswer({ correct: !hadMistake, responseMs: finalMs ?? elapsed() })}
+            onAction={() => onAnswer({ correct: !hadMistake, responseMs: finalMs ?? elapsed(), wrongItemIds })}
           />
         ) : null
       }

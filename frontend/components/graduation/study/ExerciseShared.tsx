@@ -3,7 +3,17 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { createRng, shuffle } from "@/lib/graduation/study-random";
 
-export type ExerciseResult = { correct: boolean; responseMs: number };
+export type ExerciseResult = {
+  correct: boolean;
+  responseMs: number;
+  /** Itens que o aluno errou; ausente, vale `correct` para todos os itens do exercício. */
+  wrongItemIds?: string[];
+};
+
+/** Ref de callback: leva o foco do leitor de tela e do teclado ao elemento quando ele aparece. */
+export function focusOnMount(node: HTMLElement | null) {
+  node?.focus({ preventScroll: true });
+}
 
 export type ExerciseComponentProps<T> = {
   exercise: T;
@@ -76,7 +86,9 @@ export function ExerciseFrame({
       <span className="font-sans text-[11px] font-semibold uppercase tracking-[0.18em] text-red-deep">
         {tag}
       </span>
-      <h2 className="mt-2 font-display text-[20px] leading-snug text-ink">{prompt}</h2>
+      <h2 ref={focusOnMount} tabIndex={-1} className="mt-2 font-display text-[20px] leading-snug text-ink outline-none">
+        {prompt}
+      </h2>
       <div className="mt-5 flex-1">{children}</div>
       <AnnounceContext.Provider value={setAnnouncement}>{footer}</AnnounceContext.Provider>
     </section>

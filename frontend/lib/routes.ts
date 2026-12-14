@@ -95,7 +95,7 @@ export const ROUTES: SiteRoute[] = [
     label: "Treinar",
     title: "Treinar para o exame de graduação",
     description:
-      "Treine em blocos rápidos e faça o Teste de Assimilação da sua faixa, com os mesmos movimentos do exame de graduação da União Andrade.",
+      "Treine em blocos curtos e faça o Teste de Assimilação da sua faixa, com os mesmos movimentos do exame de graduação da União Andrade.",
   },
   {
     href: "/blog",

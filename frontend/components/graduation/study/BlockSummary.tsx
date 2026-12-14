@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { YouTubeEmbedModal } from "@/components/graduation/MediaModals";
 import type { StudyFormat } from "@/lib/graduation/study-types";
+import { focusOnMount } from "./ExerciseShared";
 import { FORMAT_LABELS } from "./StudyHome";
 
 export type WeakItemView = {
@@ -52,7 +53,9 @@ export default function BlockSummary({
             <path d="m5 12.5 4.5 4.5L19 7.5" />
           </svg>
         </span>
-        <h2 className="mt-4 font-display text-[24px] leading-tight">Bloco concluído</h2>
+        <h2 ref={focusOnMount} tabIndex={-1} className="mt-4 font-display text-[24px] leading-tight outline-none">
+          Bloco concluído
+        </h2>
         <p className="mt-2 font-sans text-sm text-white/80">
           {categoryName} · {beltName}
         </p>

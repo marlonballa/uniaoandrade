@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { YouTubeEmbedModal } from "@/components/graduation/MediaModals";
-import type { SingleAnswerExercise, StudyMedia } from "@/lib/graduation/study-types";
+import type { SingleAnswerExercise } from "@/lib/graduation/study-types";
 import {
   ExerciseFrame,
   FeedbackPanel,
@@ -33,12 +33,14 @@ export default function ChoiceExercise({
   const immediate = feedbackMode === "immediate";
   const revealed = immediate && selectedId !== null;
   const correct = selectedId === exercise.correctOptionId;
-  const correctOption = exercise.options.find((option) => option.id === exercise.correctOptionId);
+  const correctIndex = exercise.options.findIndex((option) => option.id === exercise.correctOptionId);
+  const correctOption = exercise.options[correctIndex];
   const isMediaGrid = exercise.format === "name-to-media";
-
-  const videoMedia: StudyMedia | null =
-    [exercise.promptMedia, correctOption?.media].find((media) => media?.kind === "video") ?? null;
-  const videoId = videoMedia?.kind === "video" ? videoMedia.videoId : null;
+  // Na grade de mídia as opções aparecem por letra; o feedback usa a mesma letra.
+  const correctAnswerText = isMediaGrid
+    ? `Opção ${LETTERS[correctIndex] ?? correctIndex + 1}`
+    : correctOption?.label;
+  const videoId = exercise.itemVideoId;
 
   function select(optionId: string) {
     if (revealed) return;
@@ -61,7 +63,7 @@ export default function ChoiceExercise({
           <FeedbackPanel
             tone={correct ? "correct" : "wrong"}
             title={correct ? "Correto" : "Resposta certa:"}
-            answer={correct ? undefined : correctOption?.label}
+            answer={correct ? undefined : correctAnswerText}
             onWatchVideo={videoId ? () => setVideoOpen(true) : undefined}
             actionLabel="Continuar"
             onAction={submit}

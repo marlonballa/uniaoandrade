@@ -82,7 +82,8 @@ export default function MemoryExercise({
               immediate && !correct ? "Todos os pares foram encontrados, com várias tentativas." : undefined
             }
             actionLabel={immediate ? "Continuar" : "Próxima"}
-            onAction={() => onAnswer({ correct, responseMs: finalMs ?? elapsed() })}
+            // Errar cartas é parte do jogo da memória: nenhum item fica marcado como errado.
+            onAction={() => onAnswer({ correct, responseMs: finalMs ?? elapsed(), wrongItemIds: [] })}
           />
         ) : null
       }
