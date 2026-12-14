@@ -366,3 +366,159 @@ test("pickDistractors prefere a faixa mais proxima e evita rotulos repetidos", (
   assert.equal(new Set(out.map((e) => norm(e.item.title))).size, 2);
   assert.ok(!out.some((e) => norm(e.item.title) === "alvo"));
 });
+
+// ---- Task 3: bloco de treino e sessao com repeticao do erro ----
+const {
+  BLOCK_FORMAT_SEQUENCE,
+  buildStudyBlock,
+  createBlockSession,
+  currentExercise,
+  answerBlockExercise,
+  getBlockSummary,
+} = loadModule("./study-block.ts");
+
+function answerOf(exercise, correct) {
+  const items =
+    exercise.format === "match" || exercise.format === "memory"
+      ? exercise.pairs.map((p) => ({ itemId: p.itemId, itemBeltSlug: p.itemBeltSlug }))
+      : exercise.format === "order"
+        ? exercise.steps.map((s) => ({ itemId: s.itemId, itemBeltSlug: s.itemBeltSlug }))
+        : [{ itemId: exercise.itemId, itemBeltSlug: exercise.itemBeltSlug }];
+  return {
+    exerciseId: exercise.id,
+    format: exercise.format,
+    categoryId: exercise.categoryId,
+    items,
+    correct,
+    responseMs: 1000,
+  };
+}
+
+test("sequencia de formatos do bloco segue o plano", () => {
+  assert.deepEqual(BLOCK_FORMAT_SEQUENCE, [
+    "choice", "media-to-name", "choice", "match", "name-to-media",
+    "choice", "memory", "media-to-name", "choice", "order",
+  ]);
+});
+
+test("bloco Kibon na Verde: 10 exercicios, 4 primeiros alvos novos, ultimo order", () => {
+  const c = makeCurriculum();
+  const pool = buildStudyPool(c, "verde");
+  const newIds = new Set(pool.filter((e) => e.isNew).map((e) => e.item.id));
+  const block = buildStudyBlock(c, "verde", { categoryId: "cat-kibon", rng: createRng(3) });
+  assert.equal(block.length, 10);
+  assert.equal(block[9].format, "order");
+  const singles = block.filter((e) => e.itemId !== undefined);
+  assert.ok(singles.length >= 4);
+  for (const ex of singles.slice(0, 4)) assert.ok(newIds.has(ex.itemId), ex.id);
+  assert.equal(new Set(block.map((e) => e.id)).size, block.length);
+  assert.equal(new Set(singles.map((e) => e.itemId)).size, singles.length);
+});
+
+test("bloco e deterministico com a mesma semente", () => {
+  const c = makeCurriculum();
+  const a = buildStudyBlock(c, "verde", { categoryId: "cat-kibon", rng: createRng(7) });
+  const b = buildStudyBlock(c, "verde", { categoryId: "cat-kibon", rng: createRng(7) });
+  assert.deepEqual(a, b);
+});
+
+test("faixa com so 3 itens: bloco menor que 10 e sem choice", () => {
+  const c = makeCustom([
+    { belt: "branca", title: "A", subtitle: "a1" },
+    { belt: "branca", title: "B", subtitle: "b1" },
+    { belt: "branca", title: "C", subtitle: "c1" },
+  ]);
+  const block = buildStudyBlock(c, "branca", { categoryId: "cat", rng: createRng(1) });
+  assert.ok(block.length < 10);
+  assert.ok(!block.some((e) => e.format === "choice"));
+});
+
+test("bloco misturado alterna categorias e pula categorias sem formato", () => {
+  const c = makeCurriculum();
+  const block = buildStudyBlock(c, "verde", { categoryId: null, rng: createRng(5) });
+  assert.ok(block.length > 0);
+  assert.ok(block.every((e) => e.categoryId === "cat-kibon"));
+
+  const two = makeCurriculum();
+  two.categories.push({ id: "cat-2", slug: "c2", name: "C2", description: "", order: 5, visible: true, cumulative: true });
+  two.items.push(
+    ...two.items
+      .filter((i) => i.categoryId === "cat-kibon" && !i.archivedAt)
+      .map((i, n) => ({ ...i, id: `copy-${n}`, categoryId: "cat-2" })),
+  );
+  const mixed = buildStudyBlock(two, "verde", { categoryId: null, rng: createRng(5) });
+  assert.equal(mixed.length, 10);
+  assert.equal(mixed[0].categoryId, "cat-kibon");
+  assert.equal(mixed[1].categoryId, "cat-2");
+  assert.equal(mixed[2].categoryId, "cat-kibon");
+  assert.equal(mixed[3].categoryId, "cat-2");
+});
+
+test("onlyItemIds restringe os alvos de resposta unica", () => {
+  const c = makeCurriculum();
+  const target = c.items.find((i) => i.title === "Dollyo Chagi").id;
+  const block = buildStudyBlock(c, "verde", { categoryId: "cat-kibon", rng: createRng(2), onlyItemIds: [target] });
+  const singles = block.filter((e) => e.itemId !== undefined);
+  assert.ok(singles.length > 0);
+  assert.ok(singles.every((e) => e.itemId === target));
+  assert.equal(new Set(block.map((e) => e.id)).size, block.length);
+});
+
+test("sessao: erro no 1o reenfileira copia #r1 e so termina ao acertar", () => {
+  const c = makeCurriculum();
+  const block = buildStudyBlock(c, "verde", { categoryId: "cat-kibon", rng: createRng(3) });
+  let session = createBlockSession(block);
+  const first = currentExercise(session);
+  assert.equal(first.id, block[0].id);
+  session = answerBlockExercise(session, answerOf(first, false));
+  assert.equal(session.queue.length, 11);
+  assert.equal(session.queue[10].id, `${block[0].id}#r1`);
+  assert.deepEqual(session.queue[10], { ...block[0], id: `${block[0].id}#r1` });
+  assert.equal(session.requeueCount[block[0].id], 1);
+  assert.equal(block.length, 10);
+
+  for (let i = 1; i < 10; i += 1) {
+    session = answerBlockExercise(session, answerOf(currentExercise(session), true));
+  }
+  assert.equal(getBlockSummary(session).finished, false);
+  const copy = currentExercise(session);
+  assert.equal(copy.id, `${block[0].id}#r1`);
+  session = answerBlockExercise(session, answerOf(copy, true));
+  const summary = getBlockSummary(session);
+  assert.equal(summary.finished, true);
+  assert.equal(currentExercise(session), null);
+  assert.equal(summary.total, 10);
+  assert.equal(summary.firstTryCorrect, 9);
+  assert.equal(summary.redone, 1);
+  assert.deepEqual(summary.weakItemIds, [block[0].itemId]);
+});
+
+test("sessao: copia errada de novo gera #r2 e answerBlockExercise e puro", () => {
+  const c = makeCurriculum();
+  const block = buildStudyBlock(c, "verde", { categoryId: "cat-kibon", rng: createRng(3) });
+  const s0 = createBlockSession(block.slice(0, 1));
+  const s1 = answerBlockExercise(s0, answerOf(block[0], false));
+  assert.equal(s0.queue.length, 1);
+  assert.equal(s0.position, 0);
+  const s2 = answerBlockExercise(s1, answerOf(currentExercise(s1), false));
+  assert.equal(s2.queue[2].id, `${block[0].id}#r2`);
+  assert.equal(s2.requeueCount[block[0].id], 2);
+  const s3 = answerBlockExercise(s2, answerOf(currentExercise(s2), true));
+  const summary = getBlockSummary(s3);
+  assert.equal(summary.finished, true);
+  assert.equal(summary.total, 1);
+  assert.equal(summary.firstTryCorrect, 0);
+  assert.equal(summary.redone, 1);
+});
+
+test("weakItemIds inclui itens de pares e ordem, sem repeticao, na ordem do erro", () => {
+  const c = makeCurriculum();
+  const block = buildStudyBlock(c, "verde", { categoryId: "cat-kibon", rng: createRng(3) });
+  const pair = block.find((e) => e.format === "match");
+  const order = block[9];
+  let session = createBlockSession([pair, order]);
+  session = answerBlockExercise(session, answerOf(pair, false));
+  session = answerBlockExercise(session, answerOf(order, false));
+  const expected = [...new Set([...pair.pairs.map((p) => p.itemId), ...order.steps.map((s) => s.itemId)])];
+  assert.deepEqual(getBlockSummary(session).weakItemIds, expected);
+});
