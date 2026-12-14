@@ -522,3 +522,113 @@ test("weakItemIds inclui itens de pares e ordem, sem repeticao, na ordem do erro
   const expected = [...new Set([...pair.pairs.map((p) => p.itemId), ...order.steps.map((s) => s.itemId)])];
   assert.deepEqual(getBlockSummary(session).weakItemIds, expected);
 });
+
+// ---- Task 4: Teste de Assimilacao e Grupos Kumon ----
+const {
+  KUMON_GROUP_LABELS,
+  allocateQuestions,
+  buildAssessment,
+  classifyKumonGroup,
+  summarizeAssessment,
+} = loadModule("./study-assessment.ts");
+
+test("classifyKumonGroup segue as regras do spec", () => {
+  const g = (correct, elapsedMs) => classifyKumonGroup({ correct, total: 20, elapsedMs, standardMs: 240000 });
+  assert.equal(g(18, 240000), 1);
+  assert.equal(g(18, 250000), 2);
+  assert.equal(g(15, 100000), 2);
+  assert.equal(g(15, 250000), 3);
+  assert.equal(g(12, 100000), 3);
+  assert.equal(g(11, 100000), 4);
+  assert.equal(g(20, 100000), 1);
+  assert.equal(g(14, 100000), 3);
+  assert.equal(classifyKumonGroup({ correct: 0, total: 0, elapsedMs: 0, standardMs: 0 }), 4);
+  assert.deepEqual(Object.keys(KUMON_GROUP_LABELS), ["1", "2", "3", "4"]);
+  assert.equal(KUMON_GROUP_LABELS[1], "Pronto para o exame");
+  assert.equal(KUMON_GROUP_LABELS[4], "Vale revisar");
+});
+
+test("allocateQuestions: proporcional, maior resto, minimo 1", () => {
+  const r = allocateQuestions([{ categoryId: "a", size: 9 }, { categoryId: "b", size: 4 }, { categoryId: "c", size: 2 }], 20);
+  assert.deepEqual(r, { a: 12, b: 5, c: 3 });
+  const z = allocateQuestions([{ categoryId: "a", size: 9 }, { categoryId: "b", size: 0 }], 10);
+  assert.deepEqual(z, { a: 10 });
+  const m = allocateQuestions([{ categoryId: "a", size: 30 }, { categoryId: "b", size: 1 }], 20);
+  assert.equal(m.b, 1);
+  assert.equal(m.a + m.b, 20);
+  const few = allocateQuestions([{ categoryId: "a", size: 1 }, { categoryId: "b", size: 5 }, { categoryId: "c", size: 3 }], 2);
+  assert.deepEqual(few, { b: 1, c: 1 });
+});
+
+test("buildAssessment na Verde: 20 perguntas de resposta unica, ids unicos, standardMs somado", () => {
+  const c = makeCurriculum();
+  const result = buildAssessment(c, "verde", createRng(5));
+  assert.ok(result);
+  assert.equal(result.exercises.length, TEST_SIZE);
+  assert.ok(result.exercises.every((e) => ["choice", "media-to-name", "name-to-media"].includes(e.format)));
+  assert.equal(new Set(result.exercises.map((e) => e.id)).size, result.exercises.length);
+  assert.equal(result.standardMs, result.exercises.reduce((s, e) => s + e.standardMs, 0));
+  const keys = result.exercises.map((e) => `${e.itemId}|${e.format}|${e.variant}`);
+  assert.equal(new Set(keys).size, keys.length);
+  const again = buildAssessment(c, "verde", createRng(5));
+  assert.deepEqual(again.exercises.map((e) => e.id), result.exercises.map((e) => e.id));
+});
+
+test("buildAssessment: 2 itens null, 5 itens 10 perguntas", () => {
+  const c = makeCurriculum();
+  const small = JSON.parse(JSON.stringify(c));
+  small.items = small.items.filter((i) => i.title === "Flexao" || i.title === "Abdominal");
+  small.categories = small.categories.map((cat) => ({ ...cat, cumulative: true }));
+  assert.equal(buildAssessment(small, "amarela", createRng(1)), null);
+
+  const five = JSON.parse(JSON.stringify(c));
+  five.items = five.items
+    .filter((i) => i.categoryId === "cat-kibon" && i.beltSlug === "branca" && !i.archivedAt)
+    .map((i) => ({ ...i, subtitle: i.subtitle || `Sub ${i.title}`, videoId: `vid-${i.id}`, imageUrl: null }));
+  assert.equal(five.items.length, 5);
+  const r = buildAssessment(five, "branca", createRng(9));
+  assert.ok(r);
+  assert.equal(r.exercises.length, 10);
+  const keys = r.exercises.map((e) => `${e.itemId}|${e.format}|${e.variant}`);
+  assert.equal(new Set(keys).size, 10);
+  assert.equal(new Set(r.exercises.map((e) => e.id)).size, 10);
+});
+
+test("buildAssessment: sem perguntas distintas suficientes o teste fica menor", () => {
+  const c = makeCurriculum();
+  const r = buildAssessment(c, "branca", createRng(4));
+  // 5 itens kibon visiveis na branca => alvo 10, nunca repete pergunta identica
+  assert.ok(r === null || r.exercises.length <= 10);
+  if (r) {
+    const keys = r.exercises.map((e) => `${e.itemId}|${e.format}|${e.variant}`);
+    assert.equal(new Set(keys).size, keys.length);
+  }
+});
+
+test("summarizeAssessment: erro conta por categoria e missedItemIds; sem resposta e errado", () => {
+  const c = makeCurriculum();
+  const { exercises } = buildAssessment(c, "verde", createRng(5));
+  const kibon = exercises.filter((e) => e.categoryId === "cat-kibon");
+  const wrong = new Set([kibon[0].id, kibon[1].id]);
+  const answers = exercises
+    .filter((e) => e.id !== exercises[exercises.length - 1].id || wrong.has(e.id))
+    .map((e) => ({
+      exerciseId: e.id,
+      format: e.format,
+      categoryId: e.categoryId,
+      items: [{ itemId: e.itemId, itemBeltSlug: e.itemBeltSlug }],
+      correct: !wrong.has(e.id),
+      responseMs: 1000,
+    }));
+  const s = summarizeAssessment(exercises, answers);
+  const last = exercises[exercises.length - 1];
+  const lastWrongExtra = wrong.has(last.id) ? 0 : 1;
+  assert.equal(s.total, exercises.length);
+  assert.equal(s.correct, exercises.length - 2 - lastWrongExtra);
+  assert.equal(s.byCategory[0].categoryId, exercises[0].categoryId);
+  const kb = s.byCategory.find((x) => x.categoryId === "cat-kibon");
+  assert.equal(kb.total, kibon.length);
+  assert.equal(kb.correct, kibon.length - 2 - (last.categoryId === "cat-kibon" && !wrong.has(last.id) ? 1 : 0));
+  assert.ok(s.missedItemIds.includes(kibon[0].itemId) && s.missedItemIds.includes(kibon[1].itemId));
+  assert.equal(s.byCategory.reduce((n, x) => n + x.total, 0), exercises.length);
+});
