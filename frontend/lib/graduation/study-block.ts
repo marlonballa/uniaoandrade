@@ -167,9 +167,14 @@ export type BlockSession = {
   requeueCount: Record<string, number>;
 };
 
-const REQUEUE_SUFFIX = /#r\d+$/;
+export const REQUEUE_SUFFIX = /#r\d+$/;
 
-function baseIdOf(id: string): string {
+/** Ids de cópias para refazer terminam em `#r<n>`. */
+export function isRequeueId(id: string): boolean {
+  return REQUEUE_SUFFIX.test(id);
+}
+
+export function baseIdOf(id: string): string {
   return id.replace(REQUEUE_SUFFIX, "");
 }
 
