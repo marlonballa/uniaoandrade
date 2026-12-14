@@ -18,18 +18,27 @@ export default function StudyMediaView({ media, size, label, bare = false }: Stu
   const [open, setOpen] = useState(false);
 
   if (media.kind === "image") {
+    const imageClass =
+      size === "prompt"
+        ? "aspect-[2/1] w-full rounded-xl border border-line bg-surface object-contain"
+        : "aspect-video w-full rounded-lg bg-surface object-cover";
     return (
       <>
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src={media.url}
-          alt={media.alt}
-          className={
-            size === "prompt"
-              ? "aspect-[2/1] w-full rounded-xl border border-line bg-surface object-contain"
-              : "aspect-video w-full rounded-lg bg-surface object-cover"
-          }
-        />
+        <div className="relative">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={media.url} alt={media.alt} className={imageClass} />
+          {bare ? null : (
+            <button
+              type="button"
+              onClick={(event) => {
+                event.stopPropagation();
+                setOpen(true);
+              }}
+              aria-label={`Ampliar imagem: ${media.alt}`}
+              className="absolute inset-0 min-h-[44px] min-w-[44px] rounded-[inherit] focus-visible:outline focus-visible:outline-2 focus-visible:outline-navy"
+            />
+          )}
+        </div>
         {open ? (
           <ImageLightboxModal src={media.url} alt={media.alt} onClose={() => setOpen(false)} />
         ) : null}

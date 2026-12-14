@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { createRng, shuffle } from "@/lib/graduation/study-random";
 
 export type ExerciseResult = { correct: boolean; responseMs: number };
@@ -53,6 +53,9 @@ export function PlayIcon() {
   );
 }
 
+/** Permite que o FeedbackPanel anuncie o texto na região aria-live sempre montada do ExerciseFrame. */
+const AnnounceContext = createContext<((text: string) => void) | null>(null);
+
 export function ExerciseFrame({
   tag,
   prompt,
@@ -64,14 +67,18 @@ export function ExerciseFrame({
   children: ReactNode;
   footer?: ReactNode;
 }) {
+  const [announcement, setAnnouncement] = useState("");
   return (
     <section className="flex min-h-full flex-col bg-paper px-5 pt-6">
+      <div aria-live="polite" role="status" className="sr-only">
+        {announcement}
+      </div>
       <span className="font-sans text-[11px] font-semibold uppercase tracking-[0.18em] text-red-deep">
         {tag}
       </span>
       <h2 className="mt-2 font-display text-[20px] leading-snug text-ink">{prompt}</h2>
       <div className="mt-5 flex-1">{children}</div>
-      {footer}
+      <AnnounceContext.Provider value={setAnnouncement}>{footer}</AnnounceContext.Provider>
     </section>
   );
 }
@@ -97,6 +104,14 @@ export function FeedbackPanel({
   onAction: () => void;
   actionDisabled?: boolean;
 }) {
+  const announce = useContext(AnnounceContext);
+  const spoken = [title, answer, note].filter(Boolean).join(". ");
+  useEffect(() => {
+    if (!announce) return;
+    announce(spoken);
+    return () => announce("");
+  }, [announce, spoken]);
+
   const toneClass =
     tone === "correct"
       ? "border-navy bg-navy/5 text-navy"
@@ -105,7 +120,7 @@ export function FeedbackPanel({
         : "border-red-deep bg-red-deep/5 text-red-deep";
   return (
     <div className="sticky bottom-0 -mx-5 mt-6 border-t border-line bg-paper px-5 pb-5 pt-4">
-      <div aria-live="polite">
+      <div>
         {title ? (
           <div className={`rounded-xl border px-4 py-3 ${toneClass}`}>
             <p className="flex items-center gap-2 font-display text-[15px] leading-snug">

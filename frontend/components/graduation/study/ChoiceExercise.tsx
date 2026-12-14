@@ -27,6 +27,7 @@ export default function ChoiceExercise({
 }: ExerciseComponentProps<SingleAnswerExercise>) {
   const elapsed = useResponseTimer();
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedMs, setSelectedMs] = useState<number | null>(null);
   const [videoOpen, setVideoOpen] = useState(false);
 
   const immediate = feedbackMode === "immediate";
@@ -35,17 +36,20 @@ export default function ChoiceExercise({
   const correctOption = exercise.options.find((option) => option.id === exercise.correctOptionId);
   const isMediaGrid = exercise.format === "name-to-media";
 
-  const videoMedia: StudyMedia | null = exercise.promptMedia ?? correctOption?.media ?? null;
+  const videoMedia: StudyMedia | null =
+    [exercise.promptMedia, correctOption?.media].find((media) => media?.kind === "video") ?? null;
   const videoId = videoMedia?.kind === "video" ? videoMedia.videoId : null;
 
   function select(optionId: string) {
     if (revealed) return;
     setSelectedId(optionId);
+    // No modo imediato, o tempo é medido na seleção (sem contar a leitura do feedback).
+    if (immediate) setSelectedMs(elapsed());
   }
 
   function submit() {
     if (selectedId === null) return;
-    onAnswer({ correct, responseMs: elapsed() });
+    onAnswer({ correct, responseMs: immediate ? (selectedMs ?? elapsed()) : elapsed() });
   }
 
   return (
