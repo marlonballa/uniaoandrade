@@ -37,6 +37,7 @@ Module._extensions[".ts"] = (loadedModule, filename) => {
 const loadModule = Module.createRequire(import.meta.url);
 
 const { createStudyRepository } = loadModule("./study-db.ts");
+const { buildLearningSummary, LEARNING_MIN_ANSWERS } = loadModule("./study-learning.ts");
 
 function createRecordingSql() {
   const calls = [];
@@ -116,4 +117,76 @@ test("DDL roda uma vez por instância e é refeito após falha", async () => {
   await assert.rejects(() => repo2.saveReport(report));
   fail = false;
   await repo2.saveReport(report);
+});
+
+const curriculum = {
+  schemaVersion: 1,
+  belts: [{ slug: "branca", name: "Faixa Branca", grade: "10 Gup", beltColor: "white", order: 1, isCustomDan: false }],
+  categories: [{ id: "c1", slug: "chutes", name: "Chutes", description: "", order: 1, visible: true, cumulative: true }],
+  items: [
+    { id: "i1", categoryId: "c1", beltSlug: "branca", title: "Ap Chagi", subtitle: "", notes: "", videoId: null, videoTitle: null, imageUrl: null, imageAlt: null, order: 1, archivedAt: null, originalOrder: null },
+    { id: "i2", categoryId: "c1", beltSlug: "branca", title: "Dollyo", subtitle: "", notes: "", videoId: null, videoTitle: null, imageUrl: null, imageAlt: null, order: 2, archivedAt: null, originalOrder: null },
+  ],
+};
+
+// Acerto médio vem das respostas (answers), não dos totais das sessões.
+test("buildLearningSummary agrega sessões, acerto médio, grupos e itens ordenados", () => {
+  assert.equal(LEARNING_MIN_ANSWERS, 10);
+  const summary = buildLearningSummary(
+    {
+      sessions: [
+        { mode: "block", total: 10, correct: 8, resultGroup: null },
+        { mode: "test", total: 20, correct: 12, resultGroup: 2 },
+        { mode: "test", total: 20, correct: 20, resultGroup: 4 },
+        { mode: "test", total: 20, correct: 10, resultGroup: 2 },
+      ],
+      itemStats: [
+        { itemId: "i2", itemBeltSlug: "branca", format: "choice", answers: 3, errors: 3 },
+        { itemId: "i1", itemBeltSlug: "branca", format: "choice", answers: 6, errors: 1 },
+        { itemId: "i1", itemBeltSlug: "branca", format: "match", answers: 6, errors: 5 },
+        { itemId: "gone", itemBeltSlug: "branca", format: "order", answers: 10, errors: 2 },
+      ],
+    },
+    curriculum,
+  );
+  assert.equal(summary.blocksCompleted, 1);
+  assert.equal(summary.testsTaken, 3);
+  assert.equal(summary.answersRecorded, 25);
+  assert.equal(summary.averageAccuracy, 14 / 25);
+  assert.deepEqual(summary.groups, [
+    { group: 1, count: 0 },
+    { group: 2, count: 2 },
+    { group: 3, count: 0 },
+    { group: 4, count: 1 },
+  ]);
+  assert.deepEqual(summary.items.map((row) => row.itemId), ["i1", "gone", "i2"]);
+  const first = summary.items[0];
+  assert.equal(first.title, "Ap Chagi");
+  assert.equal(first.categoryName, "Chutes");
+  assert.equal(first.beltName, "Faixa Branca");
+  assert.equal(first.answers, 12);
+  assert.equal(first.errorRate, 0.5);
+  assert.equal(first.hardestFormat, "match");
+  assert.equal(first.lowSample, false);
+  const removed = summary.items[1];
+  assert.equal(removed.title, "Item removido");
+  assert.equal(removed.categoryName, "-");
+  assert.equal(removed.beltName, "-");
+  assert.equal(removed.lowSample, false);
+  assert.equal(summary.items[2].lowSample, true);
+});
+
+test("buildLearningSummary sem dados devolve nulos e zeros e limita a 20 itens", () => {
+  const empty = buildLearningSummary({ sessions: [], itemStats: [] }, curriculum);
+  assert.equal(empty.averageAccuracy, null);
+  assert.equal(empty.answersRecorded, 0);
+  assert.deepEqual(empty.items, []);
+  const many = buildLearningSummary(
+    {
+      sessions: [],
+      itemStats: Array.from({ length: 30 }, (_, i) => ({ itemId: `x${i}`, itemBeltSlug: "branca", format: "choice", answers: 10, errors: 1 })),
+    },
+    curriculum,
+  );
+  assert.equal(many.items.length, 20);
 });

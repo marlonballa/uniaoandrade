@@ -56,12 +56,13 @@ import type {
 import ArchiveTab from "./ArchiveTab";
 import CategoryManagerTab from "./CategoryManagerTab";
 import DanManagerTab from "./DanManagerTab";
+import LearningTab from "./LearningTab";
 import ItemDetailPanel, {
   type ItemSaveResult,
   type ItemUpdatePatch,
 } from "./ItemDetailPanel";
 
-type AdminTab = "editor" | "categories" | "belts" | "archive";
+type AdminTab = "editor" | "categories" | "belts" | "archive" | "learning";
 
 type GraduationAdminClientProps = {
   initialCurriculum: GraduationCurriculum;
@@ -1109,6 +1110,7 @@ export default function GraduationAdminClient({
     { id: "categories", label: `Categorias (${curriculum.categories.length})` },
     { id: "belts", label: `Faixas e Dans (${curriculum.belts.length})` },
     { id: "archive", label: `Arquivo (${archivedCount})` },
+    { id: "learning", label: "Aprendizado" },
   ];
 
   return (
@@ -1652,6 +1654,8 @@ export default function GraduationAdminClient({
               onPermanentlyDeleteItem={handlePermanentlyDeleteItem}
             />
           ) : null}
+
+          {activeTab === "learning" ? <LearningTab belts={curriculum.belts} /> : null}
         </div>
       </main>
 

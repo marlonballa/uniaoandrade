@@ -4,12 +4,15 @@ import { getSql } from "@/lib/open-andrade/database";
 import {
   adaptNeonSql,
   GraduationDatabaseUnavailableError,
+  readGraduationCurriculumFromDb,
   type GraduationSqlClient,
 } from "./db";
 import type { StudyReport } from "./study-report";
+import { buildLearningSummary, type LearningSummary } from "./study-learning";
 
 export type StudyRepository = {
   saveReport(report: StudyReport): Promise<void>;
+  readLearningSummary(filter: { beltSlug: string | null; days: number }): Promise<LearningSummary>;
 };
 
 export function createStudyRepository(sql: GraduationSqlClient): StudyRepository {
@@ -108,7 +111,54 @@ export function createStudyRepository(sql: GraduationSqlClient): StudyRepository
     ]);
   }
 
-  return { saveReport };
+  async function readLearningSummary(filter: {
+    beltSlug: string | null;
+    days: number;
+  }): Promise<LearningSummary> {
+    await ensureSchema();
+    const { beltSlug, days } = filter;
+
+    const [sessionRows, statRows] = await Promise.all([
+      sql`
+        SELECT mode, total, correct, result_group
+        FROM public.graduation_study_sessions
+        WHERE created_at >= now() - make_interval(days => ${days})
+          AND (${beltSlug}::text IS NULL OR belt_slug = ${beltSlug}::text)
+      `,
+      sql`
+        SELECT a.item_id, a.item_belt_slug, a.format,
+               count(*)::int AS answers,
+               count(*) FILTER (WHERE NOT a.correct)::int AS errors
+        FROM public.graduation_study_answers a
+        JOIN public.graduation_study_sessions s ON s.session_id = a.session_id
+        WHERE s.created_at >= now() - make_interval(days => ${days})
+          AND (${beltSlug}::text IS NULL OR s.belt_slug = ${beltSlug}::text)
+        GROUP BY a.item_id, a.item_belt_slug, a.format
+      `,
+    ]);
+
+    const curriculum = await readGraduationCurriculumFromDb();
+    return buildLearningSummary(
+      {
+        sessions: sessionRows.map((row) => ({
+          mode: String(row.mode),
+          total: Number(row.total),
+          correct: Number(row.correct),
+          resultGroup: row.result_group == null ? null : Number(row.result_group),
+        })),
+        itemStats: statRows.map((row) => ({
+          itemId: String(row.item_id),
+          itemBeltSlug: String(row.item_belt_slug),
+          format: String(row.format),
+          answers: Number(row.answers),
+          errors: Number(row.errors),
+        })),
+      },
+      curriculum,
+    );
+  }
+
+  return { saveReport, readLearningSummary };
 }
 
 let cachedDatabaseUrl: string | undefined;
