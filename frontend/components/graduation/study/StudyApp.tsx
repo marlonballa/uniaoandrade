@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useState } from "react";
 import { resolveStudyBelt } from "@/lib/graduation/study-catalog";
 import type { GraduationCurriculum } from "@/lib/graduation/types";
+import AssessmentPlayer from "./AssessmentPlayer";
 import BlockPlayer from "./BlockPlayer";
 import StudyHome from "./StudyHome";
 
@@ -57,21 +58,12 @@ export default function StudyApp({ curriculum, initialBeltSlug }: StudyAppProps)
     );
   }
 
-  // Painel temporário: a Task 10 substitui esta tela pelo teste.
   return (
-    <main className="bg-paper px-6 pb-16 pt-32 sm:px-10">
-      <div className="mx-auto max-w-[640px]">
-        <p className="font-sans text-base text-ink">
-          O Teste de Assimilação estará disponível em breve.
-        </p>
-        <button
-          type="button"
-          onClick={() => setScreen({ kind: "home" })}
-          className="mt-6 inline-flex min-h-[44px] items-center rounded-xl bg-navy px-5 py-3 font-sans text-sm font-semibold text-paper"
-        >
-          Voltar
-        </button>
-      </div>
-    </main>
+    <AssessmentPlayer
+      curriculum={curriculum}
+      beltSlug={beltSlug}
+      onExit={() => setScreen({ kind: "home" })}
+      onTrainMissed={(itemIds) => setScreen({ kind: "block", categoryId: null, onlyItemIds: itemIds })}
+    />
   );
 }
