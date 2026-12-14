@@ -48,10 +48,9 @@ export function categoryArt(category: GraduationCategory, index: number): { tone
 
 export function buildCardCatalog(curriculum: GraduationCurriculum, beltSlug: string): Map<string, StudyCardInfo> {
   const pool = buildStudyPool(curriculum, beltSlug);
+  // Posição na lista do currículo: a mesma categoria mantém tom e ícone em qualquer faixa.
   const categoryIndex = new Map<string, number>();
-  for (const entry of pool) {
-    if (!categoryIndex.has(entry.category.id)) categoryIndex.set(entry.category.id, categoryIndex.size);
-  }
+  curriculum.categories.forEach((category, index) => categoryIndex.set(category.id, index));
   const catalog = new Map<string, StudyCardInfo>();
   for (const entry of pool) {
     const { item, category, originBelt } = entry;

@@ -654,6 +654,23 @@ body {
   }
 }
 
+/* Tons das cartas do treino (components/graduation/study/game/StudyCard). */
+.study-card-tone-blue {
+  background: linear-gradient(135deg, oklch(0.9 0.05 250), oklch(0.8 0.08 260));
+}
+.study-card-tone-amber {
+  background: linear-gradient(135deg, oklch(0.92 0.06 60), oklch(0.84 0.1 40));
+}
+.study-card-tone-green {
+  background: linear-gradient(135deg, oklch(0.9 0.06 150), oklch(0.82 0.09 170));
+}
+.study-card-tone-violet {
+  background: linear-gradient(135deg, oklch(0.9 0.05 300), oklch(0.8 0.09 310));
+}
+.study-card-tone-rose {
+  background: linear-gradient(135deg, oklch(0.92 0.05 10), oklch(0.83 0.09 15));
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .reveal {
     opacity: 0;

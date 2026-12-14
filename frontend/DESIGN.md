@@ -155,6 +155,7 @@ Exceção deliberada, restrita a `/graduacao/treinar` (`components/graduation/st
 - **Fundo arcade**: `navy-deep` com brilho radial de `navy-light`; superfícies de vidro `white/7` com borda `white/15`.
 - **Botão 3D**: sombra inferior sólida (`0_6px_0`) que encolhe para `0_2px_0` e desce 4px em `active`. `play` é `red` com sombra `red-deep` (aqui o vermelho preenche o CTA do treino); `gold` com sombra `gold-deep`; `ghost` é vidro; `correct` usa `ok`/`ok-deep`, `wrong` usa `red`/`red-deep` e treme.
 - **Cartas**: `paper` com `rounded-3xl`, sombra longa, entrada `game-deal`. Arte da carta é tom de categoria mais ícone SVG, nunca um quadro vazio.
+- **Tons de carta**: cinco classes `.study-card-tone-blue|amber|green|violet|rose` em `globals.css`, gradientes suaves de arte; o tom vem da posição da categoria no currículo.
 - **`ok`** só para acerto e progresso confirmado; **`gold`** só para recompensa (carta nova, troféu). Sem emoji, sem linguagem de competição.
 - Animações só com `motion-safe:`; vibração curta em acerto e erro quando o aparelho permite.
 

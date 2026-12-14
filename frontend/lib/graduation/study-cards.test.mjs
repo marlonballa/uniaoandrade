@@ -104,6 +104,27 @@ test("buildCardCatalog cobre todo item do pool com arte e fallback de icone", ()
   assert.ok(kinds.size >= 1);
 });
 
+test("buildCardCatalog: a mesma categoria tem o mesmo tom em faixas diferentes", () => {
+  const curriculum = buildInitialGraduationCurriculum();
+  const artByCategory = (beltSlug) => {
+    const map = new Map();
+    for (const info of buildCardCatalog(curriculum, beltSlug).values()) map.set(info.categoryId, info.fallbackArt);
+    return map;
+  };
+  const first = artByCategory("amarela");
+  const second = artByCategory("azul");
+  let shared = 0;
+  for (const [categoryId, art] of first) {
+    const other = second.get(categoryId);
+    if (!other) continue;
+    shared += 1;
+    assert.deepEqual(other, art, categoryId);
+    const index = curriculum.categories.findIndex((c) => c.id === categoryId);
+    assert.equal(art.tone, TONES[index % TONES.length]);
+  }
+  assert.ok(shared >= 1);
+});
+
 test("buildCardCatalog: imagem vence video, video vence icone", () => {
   const curriculum = buildInitialGraduationCurriculum();
   const base = curriculum.items.find((i) => i.beltSlug === "amarela" && !i.archivedAt);
