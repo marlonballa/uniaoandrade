@@ -665,3 +665,39 @@ test("isAssessmentAvailable exige o minimo de itens", () => {
   assert.equal(isAssessmentAvailable(small, "branca"), false);
   assert.deepEqual(listStudyBlocks({ ...small, items: [] }, "branca"), []);
 });
+
+// ---- Fix: cadeia de fallback de formatos (curriculo real sem subtitles) ----
+function makeNoSubtitleCurriculum() {
+  const c = makeCustom([]);
+  c.categories = [
+    { id: "cat-bks", slug: "bks", name: "Bal Ki Sul", description: "", order: 0, visible: true, cumulative: true },
+    { id: "cat-kibon", slug: "kibon", name: "Kibon Donjak", description: "", order: 1, visible: true, cumulative: true },
+  ];
+  const mk = (id, categoryId, title, order, videoId = null) => ({
+    id, categoryId, beltSlug: "branca", title, subtitle: "", notes: "", videoId,
+    videoTitle: null, imageUrl: null, imageAlt: null, order, archivedAt: null, originalOrder: null,
+  });
+  c.items = [
+    ...Array.from({ length: 7 }, (_, i) => mk(`bks-${i}`, "cat-bks", `Bal ${i}`, i + 1)),
+    ...Array.from({ length: 9 }, (_, i) => mk(`kib-${i}`, "cat-kibon", `Kibon ${i}`, i + 1, `vid-${i}`)),
+  ];
+  return c;
+}
+
+test("sem subtitles: bloco misto enche 10 exercicios sem ids repetidos", () => {
+  for (const seed of [1, 2, 3, 4, 5, 6]) {
+    const block = buildStudyBlock(makeNoSubtitleCurriculum(), "branca", { categoryId: null, rng: createRng(seed) });
+    assert.equal(block.length, 10, `seed ${seed}`);
+    assert.equal(new Set(block.map((e) => e.id)).size, 10, `seed ${seed}`);
+  }
+});
+
+test("sem subtitles: bloco so de Kibon enche 10 com formatos de midia e order", () => {
+  for (const seed of [1, 2, 3, 4, 5, 6]) {
+    const block = buildStudyBlock(makeNoSubtitleCurriculum(), "branca", { categoryId: "cat-kibon", rng: createRng(seed) });
+    assert.equal(block.length, 10, `seed ${seed}`);
+    assert.equal(new Set(block.map((e) => e.id)).size, 10, `seed ${seed}`);
+    assert.ok(block.every((e) => ["media-to-name", "name-to-media", "order"].includes(e.format)), `seed ${seed}`);
+    assert.equal(block[9].format, "order");
+  }
+});

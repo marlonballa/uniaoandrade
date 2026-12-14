@@ -28,6 +28,8 @@ export const BLOCK_FORMAT_SEQUENCE: readonly StudyFormat[] = [
   "order",
 ];
 
+const OTHER_ATTEMPTS = 8;
+
 type SingleFormat = "choice" | "media-to-name" | "name-to-media";
 
 function isSingleFormat(format: StudyFormat): format is SingleFormat {
@@ -78,11 +80,11 @@ export function buildStudyBlock(
     return true;
   };
 
-  const trySingle = (index: number, format: SingleFormat): boolean => {
-    const category = slotCategory(index);
+  const trySingle = (index: number, format: SingleFormat, category: string, freshOnly: boolean): boolean => {
     if (!(formatsByCategory.get(category) ?? []).includes(format)) return false;
     let entries = pool.filter((e) => e.category.id === category);
     if (onlySet) entries = entries.filter((e) => onlySet.has(e.item.id));
+    if (freshOnly) entries = entries.filter((e) => !usedItemIds.has(e.item.id));
     for (const target of orderedTargets(entries, usedItemIds, rng)) {
       const exercise = buildSingleAnswerExercise(format, target, pool, rng);
       if (exercise && accept(index, exercise)) {
@@ -93,36 +95,58 @@ export function buildStudyBlock(
     return false;
   };
 
-  const tryOther = (index: number, format: StudyFormat): boolean => {
-    const category = slotCategory(index);
+  const tryOther = (index: number, format: StudyFormat, category: string): boolean => {
     if (!(formatsByCategory.get(category) ?? []).includes(format)) return false;
-    if (format === "match" || format === "memory") {
-      const prefer = onlySet
-        ? [...onlySet]
-        : pool.filter((e) => e.category.id === category && e.isNew).map((e) => e.item.id);
-      return accept(index, buildPairExercise(format, pool, category, rng, prefer));
+    const prefer =
+      format === "match" || format === "memory"
+        ? onlySet
+          ? [...onlySet]
+          : pool.filter((e) => e.category.id === category && e.isNew).map((e) => e.item.id)
+        : [];
+    // Os construtores sorteiam o conjunto de itens; algumas tentativas evitam ids repetidos.
+    for (let attempt = 0; attempt < OTHER_ATTEMPTS; attempt += 1) {
+      if (format === "match" || format === "memory") {
+        if (accept(index, buildPairExercise(format, pool, category, rng, prefer))) return true;
+      } else if (format === "order") {
+        if (accept(index, buildOrderExercise(pool, category, rng))) return true;
+      } else {
+        return false;
+      }
     }
-    if (format === "order") return accept(index, buildOrderExercise(pool, category, rng));
     return false;
   };
 
-  const needsChoice: number[] = [];
+  const sequence = BLOCK_FORMAT_SEQUENCE.slice(0, size);
   const passes: SingleFormat[] = ["name-to-media", "media-to-name"];
-  // Formatos com mídia primeiro, para não disputar os alvos novos com o choice.
+  // Formatos pedidos, com mídia primeiro, para não disputar os alvos novos com o choice.
   for (const format of passes) {
-    BLOCK_FORMAT_SEQUENCE.slice(0, size).forEach((slotFormat, index) => {
-      if (slotFormat === format && !trySingle(index, format)) needsChoice.push(index);
+    sequence.forEach((slotFormat, index) => {
+      if (slotFormat === format) trySingle(index, format, slotCategory(index), false);
     });
   }
-  BLOCK_FORMAT_SEQUENCE.slice(0, size).forEach((slotFormat, index) => {
-    if (isSingleFormat(slotFormat)) return;
-    if (!tryOther(index, slotFormat)) needsChoice.push(index);
+  sequence.forEach((slotFormat, index) => {
+    if (!isSingleFormat(slotFormat)) tryOther(index, slotFormat, slotCategory(index));
   });
-  BLOCK_FORMAT_SEQUENCE.slice(0, size).forEach((slotFormat, index) => {
-    if (slotFormat === "choice") needsChoice.push(index);
+  sequence.forEach((slotFormat, index) => {
+    if (slotFormat === "choice") trySingle(index, "choice", slotCategory(index), false);
   });
-  needsChoice.sort((a, b) => a - b);
-  for (const index of needsChoice) trySingle(index, "choice");
+
+  // Cadeia de fallback para os slots vazios: formatos de resposta única livres,
+  // depois pares/ordem, e por fim a próxima categoria do rodízio (bloco misto).
+  const fallbackSingles: SingleFormat[] = ["media-to-name", "name-to-media", "choice"];
+  const fallbackOthers: StudyFormat[] = ["match", "memory", "order"];
+  for (let index = 0; index < size; index += 1) {
+    if (slots[index] !== null) continue;
+    const first = categories.indexOf(slotCategory(index));
+    const span = categoryId !== null && categories.includes(categoryId) ? 1 : categories.length;
+    let filled = false;
+    for (let offset = 0; offset < span && !filled; offset += 1) {
+      const category = categories[(first + offset) % categories.length];
+      filled =
+        fallbackSingles.some((format) => trySingle(index, format, category, true)) ||
+        fallbackOthers.some((format) => tryOther(index, format, category));
+    }
+  }
 
   return slots.filter((slot): slot is StudyExercise => slot !== null);
 }
