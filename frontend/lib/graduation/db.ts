@@ -238,7 +238,7 @@ function mapItemRow(row: Record<string, unknown>): GraduationItem {
   };
 }
 
-function adaptNeonSql(sql: ReturnType<typeof getSql>): GraduationSqlClient {
+export function adaptNeonSql(sql: ReturnType<typeof getSql>): GraduationSqlClient {
   return Object.assign(
     (strings: TemplateStringsArray, ...values: unknown[]): GraduationSqlQuery =>
       sql(strings, ...values),
