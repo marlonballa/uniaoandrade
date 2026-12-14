@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "node --test lib/open-andrade/pix.test.mjs lib/graduation/rules.test.mjs lib/graduation/category-theme.test.mjs lib/graduation/actions.test.mjs lib/graduation/seed-server.test.mjs lib/graduation/storage.test.mjs lib/graduation/db.test.mjs lib/graduation/api-client.test.mjs"
+    "test": "node --test lib/open-andrade/pix.test.mjs lib/graduation/rules.test.mjs lib/graduation/category-theme.test.mjs lib/graduation/actions.test.mjs lib/graduation/seed-server.test.mjs lib/graduation/storage.test.mjs lib/graduation/db.test.mjs lib/graduation/api-client.test.mjs lib/graduation/study-engine.test.mjs"
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.2.0",
