@@ -7,6 +7,10 @@
   --paper: oklch(0.97 0.006 90);
   --red: oklch(0.56 0.19 27);
   --red-deep: oklch(0.42 0.17 25);
+  --ok: oklch(0.68 0.16 150);
+  --ok-deep: oklch(0.5 0.14 150);
+  --gold: oklch(0.82 0.15 85);
+  --gold-deep: oklch(0.62 0.13 70);
   --ink: oklch(0.2 0.035 264);
   --muted: oklch(0.44 0.02 264);
   --line: oklch(0.88 0.01 264);
@@ -34,6 +38,10 @@
   --color-paper: var(--paper);
   --color-red: var(--red);
   --color-red-deep: var(--red-deep);
+  --color-ok: var(--ok);
+  --color-ok-deep: var(--ok-deep);
+  --color-gold: var(--gold);
+  --color-gold-deep: var(--gold-deep);
   --color-ink: var(--ink);
   --color-muted: var(--muted);
   --color-line: var(--line);
@@ -681,6 +689,54 @@ body {
     to {
       opacity: 1;
       transform: scale(1);
+    }
+  }
+
+  @keyframes game-deal {
+    from {
+      opacity: 0;
+      transform: translateY(30px) rotate(-6deg) scale(0.95);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  @keyframes game-pop {
+    50% {
+      transform: scale(1.35);
+    }
+  }
+
+  @keyframes game-shake {
+    25% {
+      transform: translateX(-7px);
+    }
+    75% {
+      transform: translateX(7px);
+    }
+  }
+
+  @keyframes game-float {
+    to {
+      transform: translateY(-60px);
+      opacity: 0;
+    }
+  }
+
+  @keyframes game-fall {
+    to {
+      transform: translateY(110vh) rotate(600deg);
+    }
+  }
+
+  @keyframes game-sweep {
+    from {
+      transform: translateX(-100%);
+    }
+    to {
+      transform: translateX(100%);
     }
   }
 
