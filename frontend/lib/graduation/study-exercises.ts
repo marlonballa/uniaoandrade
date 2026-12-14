@@ -1,4 +1,4 @@
-import { itemMedia } from "@/lib/graduation/study-pool";
+import { itemMedia, mediaKey } from "@/lib/graduation/study-pool";
 import { createRng, shuffle, type Rng } from "@/lib/graduation/study-random";
 import {
   STUDY_STANDARD_MS,
@@ -27,6 +27,10 @@ function subtitleOf(entry: StudyPoolEntry): string {
 
 function titleOf(entry: StudyPoolEntry): string {
   return entry.item.title.trim();
+}
+
+function mediaKeyOf(entry: StudyPoolEntry): string {
+  return mediaKey(itemMedia(entry.item));
 }
 
 function inCategory(pool: StudyPoolEntry[], categoryId: string): StudyPoolEntry[] {
@@ -153,11 +157,17 @@ function buildChoiceVariants(target: StudyPoolEntry, categoryEntries: StudyPoolE
   return builds;
 }
 
+export type SingleAnswerOptions = {
+  /** false impede a variante item-to-belt (limite por bloco ou teste). */
+  allowItemToBelt?: boolean;
+};
+
 export function buildSingleAnswerExercise(
   format: "choice" | "media-to-name" | "name-to-media",
   target: StudyPoolEntry,
   pool: StudyPoolEntry[],
   rng: Rng,
+  options: SingleAnswerOptions = {},
 ): SingleAnswerExercise | null {
   const categoryEntries = inCategory(pool, target.category.id);
   const base = {
@@ -166,12 +176,16 @@ export function buildSingleAnswerExercise(
     categoryId: target.category.id,
     itemId: target.item.id,
     itemBeltSlug: target.originBelt.slug,
+    itemVideoId: target.item.videoId ?? null,
     standardMs: STUDY_STANDARD_MS[format],
   };
 
   if (format === "choice") {
     if (distinctTitleCount(categoryEntries) < CHOICE_OPTIONS) return null;
-    const builds = buildChoiceVariants(target, categoryEntries, rng);
+    const all = buildChoiceVariants(target, categoryEntries, rng);
+    // item-to-belt só entra quando o item não tem outra variante.
+    const others = all.filter((build) => build.variant !== "item-to-belt");
+    const builds = others.length > 0 ? others : options.allowItemToBelt === false ? [] : all;
     if (builds.length === 0) return null;
     const build = builds[Math.floor(rng() * builds.length)];
     return {
@@ -187,8 +201,11 @@ export function buildSingleAnswerExercise(
   const media = itemMedia(target.item);
   if (!media) return null;
 
+  const targetKey = mediaKey(media);
   if (format === "media-to-name") {
-    const distractors = pickDistractors(target, categoryEntries, CHOICE_OPTIONS - 1, rng, titleOf);
+    // Alternativa com a mesma mídia do alvo deixaria duas respostas certas.
+    const otherMedia = categoryEntries.filter((entry) => mediaKeyOf(entry) !== targetKey);
+    const distractors = pickDistractors(target, otherMedia, CHOICE_OPTIONS - 1, rng, titleOf);
     if (distractors.length < CHOICE_OPTIONS - 1) return null;
     return {
       ...base,
@@ -203,8 +220,14 @@ export function buildSingleAnswerExercise(
     };
   }
 
-  const sameKind = categoryEntries.filter((entry) => itemMedia(entry.item)?.kind === media.kind);
-  const distractors = pickDistractors(target, sameKind, CHOICE_OPTIONS - 1, rng, titleOf);
+  // As 4 opções precisam mostrar mídias diferentes entre si e do alvo.
+  // Um distrator com o mesmo nome do alvo também seria uma resposta certa.
+  const sameKind = categoryEntries.filter(
+    (entry) =>
+      itemMedia(entry.item)?.kind === media.kind &&
+      (entry.item.id === target.item.id || normalizeLabel(titleOf(entry)) !== normalizeLabel(titleOf(target))),
+  );
+  const distractors = pickDistractors(target, sameKind, CHOICE_OPTIONS - 1, rng, mediaKeyOf);
   if (distractors.length < CHOICE_OPTIONS - 1) return null;
   return {
     ...base,
@@ -252,9 +275,11 @@ export function buildPairExercise(
     ...candidates.filter((entry) => !preferred.has(entry.item.id)),
   ];
   const chosen = ordered.slice(0, wanted);
+  // Id pelos itens ordenados: o mesmo conjunto embaralhado gera o mesmo id.
+  const itemIds = chosen.map((entry) => entry.item.id).sort();
 
   return {
-    id: `${format}:${categoryId}:${chosen.map((entry) => entry.item.id).join(",")}`,
+    id: `${format}:${categoryId}:${itemIds.join(",")}`,
     format,
     categoryId,
     prompt: format === "match" ? "Ligue cada nome à tradução" : "Encontre os pares: nome e tradução",

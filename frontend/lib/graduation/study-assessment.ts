@@ -58,6 +58,8 @@ export function allocateQuestions(
 
 const SINGLE_FORMATS = ["choice", "media-to-name", "name-to-media"] as const;
 const VARIANT_ATTEMPTS = 8;
+/** Teste com 20 perguntas: no máximo 5 de item-to-belt. */
+const MAX_ITEM_TO_BELT_DIVISOR = 4;
 
 function questionKey(exercise: SingleAnswerExercise): string {
   return `${exercise.itemId}|${exercise.format}|${exercise.variant ?? ""}`;
@@ -108,32 +110,50 @@ export function buildAssessment(
     categoryIds.map((categoryId) => ({ categoryId, size: poolSizes.get(categoryId) ?? 0 })),
     size,
   );
-  const taken = new Map<string, number>();
-  let shortfall = 0;
-  for (const categoryId of categoryIds) {
-    const want = quotas[categoryId] ?? 0;
-    const got = Math.min(want, candidates.get(categoryId)?.length ?? 0);
-    taken.set(categoryId, got);
-    shortfall += want - got;
-  }
-  // Redistribui o que faltou para categorias que ainda têm perguntas.
-  while (shortfall > 0) {
-    let progressed = false;
+  // item-to-belt é limitado a 1/4 do teste e só completa o que as outras variantes não cobrem.
+  const itemToBeltCap = Math.max(1, Math.floor(size / MAX_ITEM_TO_BELT_DIVISOR));
+  let itemToBeltUsed = 0;
+  const remaining = new Map(categoryIds.map((categoryId) => [categoryId, (candidates.get(categoryId) ?? []).slice()]));
+  const picked = new Map<string, SingleAnswerExercise[]>(categoryIds.map((categoryId) => [categoryId, []]));
+  let pickedTotal = 0;
+  const takeOne = (categoryId: string, allowItemToBelt: boolean): boolean => {
+    const list = remaining.get(categoryId) ?? [];
+    const index = list.findIndex(
+      (exercise) =>
+        exercise.variant !== "item-to-belt" || (allowItemToBelt && itemToBeltUsed < itemToBeltCap),
+    );
+    if (index < 0) return false;
+    const [exercise] = list.splice(index, 1);
+    if (exercise.variant === "item-to-belt") itemToBeltUsed += 1;
+    picked.get(categoryId)?.push(exercise);
+    pickedTotal += 1;
+    return true;
+  };
+
+  for (const allowItemToBelt of [false, true]) {
     for (const categoryId of categoryIds) {
-      if (shortfall === 0) break;
-      if ((taken.get(categoryId) ?? 0) < (candidates.get(categoryId)?.length ?? 0)) {
-        taken.set(categoryId, (taken.get(categoryId) ?? 0) + 1);
-        shortfall -= 1;
-        progressed = true;
+      const want = quotas[categoryId] ?? 0;
+      while ((picked.get(categoryId)?.length ?? 0) < want) {
+        if (!takeOne(categoryId, allowItemToBelt)) break;
       }
     }
-    if (!progressed) break;
+  }
+  // Redistribui o que faltou para categorias que ainda têm perguntas.
+  for (const allowItemToBelt of [false, true]) {
+    let progressed = true;
+    while (pickedTotal < size && progressed) {
+      progressed = false;
+      for (const categoryId of categoryIds) {
+        if (pickedTotal >= size) break;
+        if (takeOne(categoryId, allowItemToBelt)) progressed = true;
+      }
+    }
   }
 
   const chosen: SingleAnswerExercise[] = [];
   const usedIds = new Set<string>();
   for (const categoryId of categoryIds) {
-    for (const exercise of (candidates.get(categoryId) ?? []).slice(0, taken.get(categoryId) ?? 0)) {
+    for (const exercise of picked.get(categoryId) ?? []) {
       // O id base não inclui a variante: desambigua quando o mesmo item/formato repete.
       let id = exercise.id;
       if (usedIds.has(id) && exercise.variant) id = `${exercise.id}#${exercise.variant}`;

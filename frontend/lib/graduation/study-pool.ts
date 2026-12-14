@@ -13,6 +13,12 @@ export function itemMedia(item: GraduationItem): StudyMedia | null {
   return null;
 }
 
+/** Chave da mídia do item (vídeo, senão imagem): itens com a mesma chave mostram a mesma coisa. */
+export function mediaKey(media: StudyMedia | null): string {
+  if (!media) return "";
+  return media.kind === "video" ? `video:${media.videoId}` : `image:${media.url}`;
+}
+
 export function buildStudyPool(
   curriculum: GraduationCurriculum,
   beltSlug: BeltSlug,

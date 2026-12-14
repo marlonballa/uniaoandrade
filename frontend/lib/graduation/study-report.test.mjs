@@ -145,3 +145,36 @@ test("buildStudyReport gera uma linha por item de cada resposta", () => {
   ]);
   assert.deepEqual(parseStudyReport(report), report);
 });
+
+test("buildStudyReport usa o acerto por item quando existe", () => {
+  const report = buildStudyReport({
+    mode: "block", beltSlug: "branca", categoryId: "cat-1", elapsedMs: 5000, standardMs: null,
+    total: 1, correct: 0, group: null,
+    answers: [
+      {
+        exerciseId: "e1", format: "match", categoryId: "cat-1",
+        items: [
+          { itemId: "a", itemBeltSlug: "branca", correct: false },
+          { itemId: "b", itemBeltSlug: "branca", correct: true },
+          { itemId: "c", itemBeltSlug: "branca" },
+        ],
+        correct: false, responseMs: 2000,
+      },
+    ],
+  });
+  assert.deepEqual(report.answers.map((a) => [a.itemId, a.correct]), [["a", false], ["b", true], ["c", false]]);
+});
+
+test("buildStudyReport limita tempos a 1 hora para o relatório nunca ser rejeitado", () => {
+  const report = buildStudyReport({
+    mode: "test", beltSlug: "branca", categoryId: null, elapsedMs: 9_000_000, standardMs: 4_000_000,
+    total: 1, correct: 1, group: 2,
+    answers: [
+      { exerciseId: "e1", format: "choice", categoryId: "cat-1", items: [{ itemId: "a", itemBeltSlug: "branca" }], correct: true, responseMs: 7_200_000 },
+    ],
+  });
+  assert.equal(report.elapsedMs, 3_600_000);
+  assert.equal(report.standardMs, 3_600_000);
+  assert.equal(report.answers[0].responseMs, 3_600_000);
+  assert.deepEqual(parseStudyReport(report), report);
+});

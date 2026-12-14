@@ -142,6 +142,12 @@ export function parseStudyReport(input: unknown): StudyReport {
   };
 }
 
+/** Tempo em ms inteiro entre 0 e 1 hora: um bloco esquecido aberto nunca invalida o relatório. */
+function clampMs(value: number): number {
+  if (!Number.isFinite(value)) return 0;
+  return Math.min(MAX_MS, Math.max(0, Math.round(value)));
+}
+
 export function buildStudyReport(input: {
   mode: "block" | "test";
   beltSlug: string;
@@ -161,8 +167,8 @@ export function buildStudyReport(input: {
         categoryId: answer.categoryId,
         itemBeltSlug: item.itemBeltSlug,
         format: answer.format,
-        correct: answer.correct,
-        responseMs: Math.max(0, Math.round(answer.responseMs)),
+        correct: item.correct ?? answer.correct,
+        responseMs: clampMs(answer.responseMs),
         position,
       });
     }
@@ -173,8 +179,8 @@ export function buildStudyReport(input: {
     mode: input.mode,
     beltSlug: input.beltSlug,
     categoryId: input.categoryId,
-    elapsedMs: Math.max(0, Math.round(input.elapsedMs)),
-    standardMs: input.standardMs,
+    elapsedMs: clampMs(input.elapsedMs),
+    standardMs: input.standardMs === null ? null : clampMs(input.standardMs),
     total: input.total,
     correct: input.correct,
     group: input.group,

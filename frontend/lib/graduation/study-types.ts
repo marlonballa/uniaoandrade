@@ -28,6 +28,8 @@ export type SingleAnswerExercise = {
   promptMedia: StudyMedia | null;
   options: ChoiceOption[];
   correctOptionId: string;
+  /** Vídeo do item cobrado, para o link "Ver vídeo" no feedback. */
+  itemVideoId: string | null;
   standardMs: number;
 };
 
@@ -55,7 +57,8 @@ export type StudyAnswer = {
   exerciseId: string;
   format: StudyFormat;
   categoryId: string;
-  items: { itemId: string; itemBeltSlug: string }[];
+  /** `correct` por item: ausente, vale o acerto do exercício. */
+  items: { itemId: string; itemBeltSlug: string; correct?: boolean }[];
   correct: boolean;
   responseMs: number;
 };

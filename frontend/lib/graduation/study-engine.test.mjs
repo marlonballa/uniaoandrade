@@ -318,7 +318,7 @@ test("memory e match usam so itens com subtitle", () => {
     assert.equal(p.right, e.item.subtitle);
     assert.ok(p.right.trim() !== "");
   }
-  assert.equal(mem.id, `memory:cat-kibon:${mem.pairs.map((p) => p.itemId).join(",")}`);
+  assert.equal(mem.id, `memory:cat-kibon:${mem.pairs.map((p) => p.itemId).sort().join(",")}`);
 
   const match = buildPairExercise("match", pool, "cat-kibon", createRng(9));
   assert.equal(match.pairs.length, 4);
@@ -473,7 +473,8 @@ test("sessao: erro no 1o reenfileira copia #r1 e so termina ao acertar", () => {
   session = answerBlockExercise(session, answerOf(first, false));
   assert.equal(session.queue.length, 11);
   assert.equal(session.queue[10].id, `${block[0].id}#r1`);
-  assert.deepEqual(session.queue[10], { ...block[0], id: `${block[0].id}#r1` });
+  const sortOptions = (ex) => (ex.options ? { ...ex, options: [...ex.options].sort((x, y) => x.id.localeCompare(y.id)) } : ex);
+  assert.deepEqual(sortOptions(session.queue[10]), sortOptions({ ...block[0], id: `${block[0].id}#r1` }));
   assert.equal(session.requeueCount[block[0].id], 1);
   assert.equal(block.length, 10);
 
@@ -721,5 +722,206 @@ test("no maximo 3 exercicios order por bloco, inclusive via fallback", () => {
       const block = buildStudyBlock(makeNoSubtitleCurriculum(), "branca", { categoryId, rng: createRng(seed) });
       assert.ok(block.filter((e) => e.format === "order").length <= 3, `seed ${seed} cat ${categoryId}`);
     }
+  }
+});
+
+// ---- Revisao final: midia compartilhada, pares repetidos, item-to-belt e repeticao ----
+const mediaKeyOf = (m) => (!m ? null : m.kind === "video" ? `v:${m.videoId}` : `i:${m.url}`);
+
+test("media-to-name nunca oferece alternativa com o mesmo video do alvo", () => {
+  const c = makeCustom([
+    { belt: "branca", title: "Bande Arae", videoId: "vid-x" },
+    { belt: "branca", title: "Baro Arae", videoId: "vid-x" },
+    { belt: "branca", title: "Bande Momtong", videoId: "vid-y" },
+    { belt: "branca", title: "Baro Momtong", videoId: "vid-y" },
+    { belt: "branca", title: "Jireugi" },
+    { belt: "branca", title: "Olgul" },
+    { belt: "branca", title: "Ap Kubi" },
+  ]);
+  const pool = buildStudyPool(c, "branca");
+  const mediaById = new Map(pool.map((e) => [e.item.id, mediaKeyOf(itemMedia(e.item))]));
+  for (const target of pool.filter((e) => itemMedia(e.item))) {
+    for (let seed = 1; seed <= 40; seed += 1) {
+      const ex = buildSingleAnswerExercise("media-to-name", target, pool, createRng(seed));
+      assert.ok(ex);
+      const key = mediaKeyOf(ex.promptMedia);
+      const ambiguous = ex.options.filter((o) => mediaById.get(o.id) === key);
+      assert.deepEqual(ambiguous.map((o) => o.id), [target.item.id], `seed ${seed}`);
+    }
+  }
+});
+
+test("name-to-media exige 4 opcoes com midias distintas", () => {
+  const shared = makeCustom([
+    { belt: "branca", title: "Bande Arae", videoId: "vid-x" },
+    { belt: "branca", title: "Baro Arae", videoId: "vid-x" },
+    { belt: "branca", title: "Bande Momtong", videoId: "vid-y" },
+    { belt: "branca", title: "Baro Momtong", videoId: "vid-y" },
+    { belt: "branca", title: "Olgul", videoId: "vid-z" },
+  ]);
+  const pool = buildStudyPool(shared, "branca");
+  // So 3 videos distintos: nao ha 4 opcoes sem repetir video.
+  for (const target of pool) {
+    for (let seed = 1; seed <= 20; seed += 1) {
+      assert.equal(buildSingleAnswerExercise("name-to-media", target, pool, createRng(seed)), null);
+    }
+  }
+  assert.ok(!eligibleFormats(pool, "cat").includes("name-to-media"));
+
+  const more = makeCustom([
+    { belt: "branca", title: "Bande Arae", videoId: "vid-x" },
+    { belt: "branca", title: "Baro Arae", videoId: "vid-x" },
+    { belt: "branca", title: "Bande Momtong", videoId: "vid-y" },
+    { belt: "branca", title: "Olgul", videoId: "vid-z" },
+    { belt: "branca", title: "Jireugi", videoId: "vid-w" },
+    { belt: "branca", title: "Img A", imageUrl: "/img/a.png" },
+    { belt: "branca", title: "Img B", imageUrl: "/img/a.png" },
+  ]);
+  const pool2 = buildStudyPool(more, "branca");
+  for (const target of pool2.filter((e) => itemMedia(e.item)?.kind === "video")) {
+    for (let seed = 1; seed <= 30; seed += 1) {
+      const ex = buildSingleAnswerExercise("name-to-media", target, pool2, createRng(seed));
+      assert.ok(ex);
+      const keys = ex.options.map((o) => mediaKeyOf(o.media));
+      assert.equal(new Set(keys).size, 4, `seed ${seed}`);
+    }
+  }
+  // Imagem compartilhada tambem conta como a mesma midia no media-to-name.
+  const imgA = pool2.find((e) => e.item.title === "Img A");
+  for (let seed = 1; seed <= 20; seed += 1) {
+    const ex = buildSingleAnswerExercise("media-to-name", imgA, pool2, createRng(seed));
+    assert.ok(!ex.options.some((o) => o.label === "Img B"));
+  }
+});
+
+test("exercicio de resposta unica traz o video do item para o feedback", () => {
+  const pool = buildStudyPool(makeCurriculum(), "verde");
+  const withVideo = pool.find((e) => e.item.title === "Dollyo Chagi");
+  const withoutVideo = pool.find((e) => e.item.title === "Arae Makgi");
+  for (const format of ["choice", "media-to-name", "name-to-media"]) {
+    const ex = buildSingleAnswerExercise(format, withVideo, pool, createRng(2));
+    assert.equal(ex.itemVideoId, "vid-dollyo", format);
+  }
+  assert.equal(buildSingleAnswerExercise("choice", withoutVideo, pool, createRng(2)).itemVideoId, null);
+});
+
+test("pares: id vem dos itens ordenados e o bloco nao repete o mesmo conjunto", () => {
+  const pool = buildStudyPool(makeCurriculum(), "verde");
+  const ids = new Set();
+  for (let seed = 1; seed <= 20; seed += 1) {
+    const mem = buildPairExercise("memory", pool, "cat-kibon", createRng(seed));
+    const sorted = mem.pairs.map((p) => p.itemId).sort();
+    assert.equal(mem.id, `memory:cat-kibon:${sorted.join(",")}`);
+    ids.add(mem.id);
+  }
+  // Categoria com exatamente 4 itens com traducao: sempre o mesmo conjunto.
+  const four = makeCustom([
+    { belt: "branca", title: "A", subtitle: "a1" },
+    { belt: "branca", title: "B", subtitle: "b1" },
+    { belt: "branca", title: "C", subtitle: "c1" },
+    { belt: "branca", title: "D", subtitle: "d1" },
+  ]);
+  for (let seed = 1; seed <= 30; seed += 1) {
+    const block = buildStudyBlock(four, "branca", { categoryId: "cat", rng: createRng(seed) });
+    const sets = block
+      .filter((e) => e.format === "match" || e.format === "memory")
+      .map((e) => `${e.format}:${e.pairs.map((p) => p.itemId).sort().join(",")}`);
+    assert.equal(new Set(sets).size, sets.length, `seed ${seed}`);
+  }
+});
+
+function makeBeltHeavyCurriculum() {
+  const c = makeCustom([]);
+  c.categories = [
+    { id: "cat-bks", slug: "bks", name: "Bal Ki Sul", description: "", order: 0, visible: true, cumulative: true },
+    { id: "cat-kibon", slug: "kibon", name: "Kibon Donjak", description: "", order: 1, visible: true, cumulative: true },
+  ];
+  const belts = ["branca", "amarela", "verde"];
+  const mk = (id, categoryId, beltSlug, title, order, extra = {}) => ({
+    id, categoryId, beltSlug, title, subtitle: "", notes: "", videoId: null,
+    videoTitle: null, imageUrl: null, imageAlt: null, order, archivedAt: null, originalOrder: null, ...extra,
+  });
+  c.items = [
+    // Bal Ki Sul: sem traducao e sem midia, so item-to-belt.
+    ...Array.from({ length: 24 }, (_, i) => mk(`bks-${i}`, "cat-bks", belts[i % 3], `Bal ${i}`, i + 1)),
+    // Kibon: com traducao e video, varias variantes alem de item-to-belt.
+    ...Array.from({ length: 12 }, (_, i) =>
+      mk(`kib-${i}`, "cat-kibon", belts[i % 3], `Kibon ${i}`, i + 1, { subtitle: `Golpe ${i}`, videoId: `vid-${i}` }),
+    ),
+  ];
+  return c;
+}
+
+test("choice prefere variantes diferentes de item-to-belt quando existem", () => {
+  const c = makeBeltHeavyCurriculum();
+  const pool = buildStudyPool(c, "verde");
+  const kibon = pool.filter((e) => e.category.id === "cat-kibon");
+  for (const target of kibon) {
+    for (let seed = 1; seed <= 20; seed += 1) {
+      const ex = buildSingleAnswerExercise("choice", target, pool, createRng(seed));
+      assert.notEqual(ex.variant, "item-to-belt");
+    }
+  }
+  const bal = pool.find((e) => e.category.id === "cat-bks");
+  assert.equal(buildSingleAnswerExercise("choice", bal, pool, createRng(1)).variant, "item-to-belt");
+});
+
+test("item-to-belt: no maximo 5 de 20 no teste e 2 por bloco", () => {
+  const c = makeBeltHeavyCurriculum();
+  for (let seed = 1; seed <= 40; seed += 1) {
+    const r = buildAssessment(c, "verde", createRng(seed));
+    assert.ok(r);
+    assert.ok(r.exercises.filter((e) => e.variant === "item-to-belt").length <= 5, `seed ${seed}`);
+    assert.equal(r.exercises.length, TEST_SIZE, `seed ${seed}`);
+    for (const categoryId of [null, "cat-bks", "cat-kibon"]) {
+      const block = buildStudyBlock(c, "verde", { categoryId, rng: createRng(seed) });
+      assert.ok(block.filter((e) => e.variant === "item-to-belt").length <= 2, `seed ${seed} cat ${categoryId}`);
+    }
+  }
+});
+
+test("copia reenfileirada embaralha as alternativas de novo", () => {
+  const pool = buildStudyPool(makeCurriculum(), "verde");
+  const target = pool.find((e) => e.item.title === "Dollyo Chagi");
+  for (let seed = 1; seed <= 20; seed += 1) {
+    const ex = buildSingleAnswerExercise("choice", target, pool, createRng(seed));
+    let session = createBlockSession([ex]);
+    session = answerBlockExercise(session, answerOf(ex, false));
+    const copy = session.queue[1];
+    assert.equal(copy.id, `${ex.id}#r1`);
+    assert.deepEqual(
+      [...copy.options].sort((a, b) => a.id.localeCompare(b.id)),
+      [...ex.options].sort((a, b) => a.id.localeCompare(b.id)),
+    );
+    assert.notDeepEqual(copy.options.map((o) => o.id), ex.options.map((o) => o.id), `seed ${seed}`);
+    assert.equal(copy.correctOptionId, ex.correctOptionId);
+  }
+});
+
+test("weakItemIds respeita o acerto por item de uma resposta", () => {
+  const c = makeCurriculum();
+  const block = buildStudyBlock(c, "verde", { categoryId: "cat-kibon", rng: createRng(3) });
+  const pair = block.find((e) => e.format === "match");
+  let session = createBlockSession([pair]);
+  const answer = answerOf(pair, false);
+  answer.items = answer.items.map((item, index) => ({ ...item, correct: index >= 2 }));
+  session = answerBlockExercise(session, answer);
+  assert.deepEqual(getBlockSummary(session).weakItemIds, pair.pairs.slice(0, 2).map((p) => p.itemId));
+});
+
+test("name-to-media nunca oferece outro item com o mesmo nome do alvo", () => {
+  const c = makeCustom([
+    { belt: "branca", title: "Olgul Makki", videoId: "vid-a" },
+    { belt: "amarela", title: "Olgul Makki", videoId: "vid-b" },
+    { belt: "branca", title: "Arae Makki", videoId: "vid-c" },
+    { belt: "branca", title: "Momtong Makki", videoId: "vid-d" },
+    { belt: "branca", title: "Jireugi", videoId: "vid-e" },
+  ]);
+  const pool = buildStudyPool(c, "amarela");
+  const target = pool.find((e) => e.item.videoId === "vid-a");
+  for (let seed = 1; seed <= 30; seed += 1) {
+    const ex = buildSingleAnswerExercise("name-to-media", target, pool, createRng(seed));
+    assert.ok(ex);
+    assert.ok(!ex.options.some((o) => o.media.videoId === "vid-b"), `seed ${seed}`);
   }
 });

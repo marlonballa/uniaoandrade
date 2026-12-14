@@ -5,7 +5,7 @@ import {
   eligibleFormats,
 } from "@/lib/graduation/study-exercises";
 import { buildStudyPool } from "@/lib/graduation/study-pool";
-import { shuffle, type Rng } from "@/lib/graduation/study-random";
+import { createRng, shuffle, type Rng } from "@/lib/graduation/study-random";
 import {
   BLOCK_SIZE,
   type StudyAnswer,
@@ -30,6 +30,7 @@ export const BLOCK_FORMAT_SEQUENCE: readonly StudyFormat[] = [
 
 const OTHER_ATTEMPTS = 8;
 const MAX_ORDER_PER_BLOCK = 3;
+export const MAX_ITEM_TO_BELT_PER_BLOCK = 2;
 
 type SingleFormat = "choice" | "media-to-name" | "name-to-media";
 
@@ -74,11 +75,13 @@ export function buildStudyBlock(
   const usedItemIds = new Set<string>();
   const usedExerciseIds = new Set<string>();
   let orderCount = 0;
+  let itemToBeltCount = 0;
 
   const accept = (index: number, exercise: StudyExercise | null): boolean => {
     if (!exercise || usedExerciseIds.has(exercise.id)) return false;
     usedExerciseIds.add(exercise.id);
     if (exercise.format === "order") orderCount += 1;
+    if ("variant" in exercise && exercise.variant === "item-to-belt") itemToBeltCount += 1;
     slots[index] = exercise;
     return true;
   };
@@ -89,7 +92,9 @@ export function buildStudyBlock(
     if (onlySet) entries = entries.filter((e) => onlySet.has(e.item.id));
     if (freshOnly) entries = entries.filter((e) => !usedItemIds.has(e.item.id));
     for (const target of orderedTargets(entries, usedItemIds, rng)) {
-      const exercise = buildSingleAnswerExercise(format, target, pool, rng);
+      const exercise = buildSingleAnswerExercise(format, target, pool, rng, {
+        allowItemToBelt: itemToBeltCount < MAX_ITEM_TO_BELT_PER_BLOCK,
+      });
       if (exercise && accept(index, exercise)) {
         usedItemIds.add(target.item.id);
         return true;
@@ -168,6 +173,26 @@ function baseIdOf(id: string): string {
   return id.replace(REQUEUE_SUFFIX, "");
 }
 
+function seedOf(text: string): number {
+  let hash = 2166136261;
+  for (let i = 0; i < text.length; i += 1) hash = Math.imul(hash ^ text.charCodeAt(i), 16777619);
+  return hash >>> 0;
+}
+
+/** Cópia para refazer: nas perguntas de alternativas, a posição da resposta muda. */
+function requeuedCopy(exercise: StudyExercise, id: string): StudyExercise {
+  if (!("options" in exercise) || exercise.options.length < 2) return { ...exercise, id };
+  const before = exercise.options.map((option) => option.id).join("|");
+  let options = shuffle(exercise.options, createRng(seedOf(id)));
+  if (options.map((option) => option.id).join("|") === before) options = [...options.slice(1), options[0]];
+  return { ...exercise, id, options };
+}
+
+/** O item conta como errado quando a resposta marca o item (ou o exercício) como errado. */
+export function itemWasWrong(answer: StudyAnswer, item: StudyAnswer["items"][number]): boolean {
+  return (item.correct ?? answer.correct) === false;
+}
+
 export function createBlockSession(exercises: StudyExercise[]): BlockSession {
   return { queue: exercises.slice(), position: 0, answers: [], requeueCount: {} };
 }
@@ -185,7 +210,7 @@ export function answerBlockExercise(session: BlockSession, answer: StudyAnswer):
     const baseId = baseIdOf(current.id);
     const next = (requeueCount[baseId] ?? 0) + 1;
     requeueCount[baseId] = next;
-    queue.push({ ...current, id: `${baseId}#r${next}` });
+    queue.push(requeuedCopy(current, `${baseId}#r${next}`));
   }
   return {
     queue,
@@ -209,8 +234,9 @@ export function getBlockSummary(session: BlockSession): {
   const weak: string[] = [];
   const seen = new Set<string>();
   for (const answer of session.answers) {
-    if (answer.correct) continue;
-    for (const { itemId } of answer.items) {
+    for (const item of answer.items) {
+      if (!itemWasWrong(answer, item)) continue;
+      const { itemId } = item;
       if (!seen.has(itemId)) {
         seen.add(itemId);
         weak.push(itemId);
