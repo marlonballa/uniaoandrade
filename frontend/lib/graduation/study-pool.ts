@@ -1,4 +1,4 @@
-import { buildCumulativeExamView, getItemVideoIds } from "@/lib/graduation/rules";
+import { buildCumulativeExamView, extractYouTubeVideoId, getItemVideoIds } from "@/lib/graduation/rules";
 import type { BeltSlug, GraduationCurriculum, GraduationItem } from "@/lib/graduation/types";
 import type { StudyMedia, StudyPoolEntry } from "@/lib/graduation/study-types";
 
@@ -7,6 +7,9 @@ export function itemMedia(item: GraduationItem): StudyMedia | null {
     return { kind: "video", videoId: item.videoId };
   }
   if (item.imageUrl) {
+    // Link do YouTube colado no campo de imagem: vira vídeo, senão a carta mostra imagem quebrada.
+    const youtubeId = /youtu/i.test(item.imageUrl) ? extractYouTubeVideoId(item.imageUrl) : null;
+    if (youtubeId) return { kind: "video", videoId: youtubeId };
     const alt = item.imageAlt && item.imageAlt.trim() !== "" ? item.imageAlt : item.title;
     return { kind: "image", url: item.imageUrl, alt };
   }

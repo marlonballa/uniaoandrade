@@ -23,8 +23,10 @@ import {
   validatePersistedImageUrl,
 } from "@/lib/graduation/rules";
 import { validateLocalImageSize } from "@/lib/graduation/storage";
+import { CATEGORY_ANSWER_STYLE_COPY } from "@/lib/graduation/answer-style";
 import type {
   BeltSlug,
+  CategoryAnswerStyle,
   GraduationBelt,
   GraduationItem,
 } from "@/lib/graduation/types";
@@ -47,6 +49,8 @@ type ItemDetailPanelProps = {
   item: GraduationItem | null;
   belts: readonly GraduationBelt[];
   categoryName: string;
+  /** Estilo de resposta da categoria: muda o rótulo do subtítulo. */
+  answerStyle?: CategoryAnswerStyle;
   persistenceMode: GraduationPersistenceMode;
   blobConfigured: boolean;
   isSaving?: boolean;
@@ -110,6 +114,8 @@ type ItemDetailFormProps = {
   item: GraduationItem;
   belts: readonly GraduationBelt[];
   categoryName: string;
+  /** Estilo de resposta da categoria: muda o rótulo do subtítulo. */
+  answerStyle?: CategoryAnswerStyle;
   persistenceMode: GraduationPersistenceMode;
   blobConfigured: boolean;
   isSaving: boolean;
@@ -122,6 +128,7 @@ function ItemDetailForm({
   item,
   belts,
   categoryName,
+  answerStyle = "auto",
   persistenceMode,
   blobConfigured,
   isSaving,
@@ -508,7 +515,7 @@ function ItemDetailForm({
             htmlFor="item-detail-subtitle"
             className="block font-sans text-xs font-semibold text-ink"
           >
-            Tradução ou resumo curto (opcional)
+            {CATEGORY_ANSWER_STYLE_COPY[answerStyle].subtitleLabel}
           </label>
           <input
             id="item-detail-subtitle"
@@ -519,7 +526,7 @@ function ItemDetailForm({
               setSubtitle(event.target.value);
               setSaveError("");
             }}
-            placeholder="Ex.: Base avançada com defesa baixa"
+            placeholder={CATEGORY_ANSWER_STYLE_COPY[answerStyle].subtitlePlaceholder || "Ex.: Base avançada com defesa baixa"}
             className={`${inputClass} mt-1.5`}
           />
         </div>
@@ -971,6 +978,7 @@ export default function ItemDetailPanel({
   item,
   belts,
   categoryName,
+  answerStyle = "auto",
   persistenceMode,
   blobConfigured,
   isSaving = false,
@@ -998,6 +1006,7 @@ export default function ItemDetailPanel({
       item={item}
       belts={belts}
       categoryName={categoryName}
+      answerStyle={answerStyle}
       persistenceMode={persistenceMode}
       blobConfigured={blobConfigured}
       isSaving={isSaving}

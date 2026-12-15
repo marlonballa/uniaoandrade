@@ -1,5 +1,7 @@
+import { isCategoryAnswerStyle } from "./answer-style";
 import type {
   BeltSlug,
+  CategoryAnswerStyle,
   CategoryBeltGroup,
   CumulativeCategoryGroup,
   CumulativeExamSummary,
@@ -652,7 +654,13 @@ export function deleteDanBelt(
 
 export function createCategory(
   curriculum: GraduationCurriculum,
-  input: { name: string; description?: string; visible?: boolean; cumulative?: boolean },
+  input: {
+    name: string;
+    description?: string;
+    visible?: boolean;
+    cumulative?: boolean;
+    answerStyle?: CategoryAnswerStyle;
+  },
 ): { curriculum: GraduationCurriculum; category: GraduationCategory } {
   const name = input.name.trim();
   if (!name) {
@@ -665,6 +673,9 @@ export function createCategory(
   }
 
   assertUniqueCategory(curriculum.categories, name, slug);
+  if (input.answerStyle !== undefined && !isCategoryAnswerStyle(input.answerStyle)) {
+    throw new GraduationValidationError("Estilo de resposta da categoria inválido.");
+  }
 
   const normalizedCategories = reindexOrder(sortByOrder(curriculum.categories));
   const category: GraduationCategory = {
@@ -675,6 +686,7 @@ export function createCategory(
     order: normalizedCategories.length,
     visible: input.visible ?? true,
     cumulative: input.cumulative ?? true,
+    answerStyle: input.answerStyle ?? "auto",
   };
 
   return {
@@ -689,7 +701,7 @@ export function createCategory(
 export function updateCategory(
   curriculum: GraduationCurriculum,
   categoryId: string,
-  patch: { name?: string; description?: string; visible?: boolean; cumulative?: boolean },
+  patch: { name?: string; description?: string; visible?: boolean; cumulative?: boolean; answerStyle?: CategoryAnswerStyle },
 ): GraduationCurriculum {
   const existing = assertCategoryExists(curriculum.categories, categoryId);
 
@@ -711,6 +723,11 @@ export function updateCategory(
     patch.description !== undefined ? patch.description.trim() : existing.description;
   const nextVisible = patch.visible !== undefined ? patch.visible : existing.visible;
   const nextCumulative = patch.cumulative !== undefined ? patch.cumulative : existing.cumulative;
+  if (patch.answerStyle !== undefined && !isCategoryAnswerStyle(patch.answerStyle)) {
+    throw new GraduationValidationError("Estilo de resposta da categoria inválido.");
+  }
+  const nextAnswerStyle =
+    patch.answerStyle !== undefined ? patch.answerStyle : existing.answerStyle ?? "auto";
 
   return {
     ...curriculum,
@@ -723,6 +740,7 @@ export function updateCategory(
             description: nextDescription,
             visible: nextVisible,
             cumulative: nextCumulative,
+            answerStyle: nextAnswerStyle,
           }
         : category,
     ),

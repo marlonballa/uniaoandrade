@@ -1,7 +1,9 @@
+import { categoryAnswerStyleOf, categoryContentKind, isQuestionTitle } from "@/lib/graduation/answer-style";
 import { itemMedia, itemMediaVariants, mediaKey } from "@/lib/graduation/study-pool";
 import { createRng, shuffle, type Rng } from "@/lib/graduation/study-random";
 import {
   STUDY_STANDARD_MS,
+  type CategoryContentKind,
   type ChoiceOption,
   type ChoiceVariant,
   type OrderExercise,
@@ -35,6 +37,51 @@ function mediaKeyOf(entry: StudyPoolEntry): string {
 
 function inCategory(pool: StudyPoolEntry[], categoryId: string): StudyPoolEntry[] {
   return pool.filter((entry) => entry.category.id === categoryId);
+}
+
+type CategoryView = { kind: CategoryContentKind; entries: StudyPoolEntry[] };
+
+/** Itens da categoria que fazem sentido no jogo, conforme o tipo de conteúdo. */
+function categoryView(pool: StudyPoolEntry[], categoryId: string): CategoryView {
+  const all = inCategory(pool, categoryId);
+  if (all.length === 0) return { kind: "name-meaning", entries: [] };
+  // O estilo escolhido no Construtor manda; "auto" deduz pelo conteúdo.
+  const style = categoryAnswerStyleOf(all[0].category);
+  if (style === "study-only") return { kind: "name-meaning", entries: [] };
+  const kind = style === "auto" ? categoryContentKind(all.map((entry) => entry.item)) : style;
+  if (kind === "question-answer") {
+    // Sem resposta cadastrada não há o que perguntar.
+    return { kind, entries: all.filter((entry) => isQuestionTitle(titleOf(entry)) && subtitleOf(entry) !== "") };
+  }
+  if (kind === "exercise-goal") {
+    // A meta muda de faixa para faixa: vale só a da faixa mais recente da categoria.
+    const latest = Math.max(...all.map((entry) => entry.originBelt.order));
+    return { kind, entries: all.filter((entry) => entry.originBelt.order === latest) };
+  }
+  return { kind, entries: all.filter((entry) => !isQuestionTitle(titleOf(entry))) };
+}
+
+/** Põe aspas só quando o texto ainda não tem. */
+function quoted(text: string): string {
+  return /["“”]/.test(text) ? text : `"${text}"`;
+}
+
+/** Metas próximas da certa, na mesma unidade, para completar as alternativas. */
+function nearbyGoals(goal: string): string[] {
+  const match = /^(\d+)(.*)$/.exec(goal.trim());
+  if (!match) return [];
+  const value = Number(match[1]);
+  let unit = match[2];
+  if (value === 1 && unit.trim() !== "" && !/s$/i.test(unit.trim())) unit = `${unit}s`;
+  const candidates = [value + 5, value - 5, value + 10, value * 2, value + 15, value + 20];
+  const seen = new Set<number>();
+  const result: string[] = [];
+  for (const candidate of candidates) {
+    if (candidate < 2 || candidate === value || seen.has(candidate)) continue;
+    seen.add(candidate);
+    result.push(`${candidate}${unit}`);
+  }
+  return result;
 }
 
 function beltDistance(a: StudyPoolEntry, b: StudyPoolEntry): number {
@@ -84,7 +131,61 @@ function shuffleOptions(options: ChoiceOption[], rng: Rng): ChoiceOption[] {
   return shuffle(options, rng);
 }
 
-function buildChoiceVariants(target: StudyPoolEntry, categoryEntries: StudyPoolEntry[], rng: Rng): ChoiceBuild[] {
+function buildQuestionAnswer(target: StudyPoolEntry, categoryEntries: StudyPoolEntry[], rng: Rng): ChoiceBuild[] {
+  const distractors = pickDistractors(target, categoryEntries, CHOICE_OPTIONS - 1, rng, subtitleOf);
+  if (distractors.length < CHOICE_OPTIONS - 1) return [];
+  return [
+    {
+      variant: "question-to-answer",
+      prompt: titleOf(target),
+      options: shuffleOptions(
+        [target, ...distractors].map((entry) => ({ id: entry.item.id, label: subtitleOf(entry), media: null })),
+        rng,
+      ),
+      correctOptionId: target.item.id,
+    },
+  ];
+}
+
+function buildExerciseGoal(target: StudyPoolEntry, categoryEntries: StudyPoolEntry[], rng: Rng): ChoiceBuild[] {
+  const goal = subtitleOf(target);
+  if (goal === "") return [];
+  const needed = CHOICE_OPTIONS - 1;
+  // Primeiro as metas reais dos outros exercícios; depois metas vizinhas na mesma unidade.
+  const real = pickDistractors(
+    target,
+    categoryEntries.filter((entry) => subtitleOf(entry) !== ""),
+    needed,
+    rng,
+    subtitleOf,
+  ).map((entry) => ({ id: entry.item.id, label: subtitleOf(entry), media: null }));
+  const used = new Set([goal, ...real.map((option) => option.label)].map(normalizeLabel));
+  const options: ChoiceOption[] = [...real];
+  for (const label of shuffle(nearbyGoals(goal), rng)) {
+    if (options.length >= needed) break;
+    if (used.has(normalizeLabel(label))) continue;
+    used.add(normalizeLabel(label));
+    options.push({ id: `goal:${label}`, label, media: null });
+  }
+  if (options.length < needed) return [];
+  return [
+    {
+      variant: "exercise-to-goal",
+      prompt: `Qual é a meta de ${titleOf(target)} na faixa ${target.originBelt.name}?`,
+      options: shuffleOptions([{ id: target.item.id, label: goal, media: null }, ...options], rng),
+      correctOptionId: target.item.id,
+    },
+  ];
+}
+
+function buildChoiceVariants(
+  target: StudyPoolEntry,
+  categoryEntries: StudyPoolEntry[],
+  kind: CategoryContentKind,
+  rng: Rng,
+): ChoiceBuild[] {
+  if (kind === "question-answer") return buildQuestionAnswer(target, categoryEntries, rng);
+  if (kind === "exercise-goal") return buildExerciseGoal(target, categoryEntries, rng);
   const builds: ChoiceBuild[] = [];
   const needed = CHOICE_OPTIONS - 1;
   const title = titleOf(target);
@@ -116,7 +217,7 @@ function buildChoiceVariants(target: StudyPoolEntry, categoryEntries: StudyPoolE
     if (titleDistractors.length === needed) {
       builds.push({
         variant: "subtitle-to-title",
-        prompt: `Qual é o nome em coreano de "${subtitle}"?`,
+        prompt: `Qual destes significa ${quoted(subtitle)}?`,
         options: shuffleOptions(
           [target, ...titleDistractors].map((entry) => ({ id: entry.item.id, label: titleOf(entry), media: null })),
           rng,
@@ -169,7 +270,8 @@ export function buildSingleAnswerExercise(
   rng: Rng,
   options: SingleAnswerOptions = {},
 ): SingleAnswerExercise | null {
-  const categoryEntries = inCategory(pool, target.category.id);
+  const { kind, entries: categoryEntries } = categoryView(pool, target.category.id);
+  if (!categoryEntries.some((entry) => entry.item.id === target.item.id)) return null;
   const base = {
     id: `${format}:${target.item.id}`,
     format,
@@ -181,8 +283,8 @@ export function buildSingleAnswerExercise(
   };
 
   if (format === "choice") {
-    if (distinctTitleCount(categoryEntries) < CHOICE_OPTIONS) return null;
-    const all = buildChoiceVariants(target, categoryEntries, rng);
+    if (kind === "name-meaning" && distinctTitleCount(categoryEntries) < CHOICE_OPTIONS) return null;
+    const all = buildChoiceVariants(target, categoryEntries, kind, rng);
     // item-to-belt só entra quando o item não tem outra variante.
     const others = all.filter((build) => build.variant !== "item-to-belt");
     const builds = others.length > 0 ? others : options.allowItemToBelt === false ? [] : all;
@@ -198,6 +300,8 @@ export function buildSingleAnswerExercise(
     };
   }
 
+  // Pergunta e resposta não tem "nome" para ligar a um vídeo.
+  if (kind === "question-answer") return null;
   const media = itemMedia(target.item);
   if (!media) return null;
 
@@ -218,7 +322,7 @@ export function buildSingleAnswerExercise(
     return {
       ...base,
       variant: null,
-      prompt: "Qual é o nome deste movimento?",
+      prompt: promptMedia.kind === "video" ? "Qual destes aparece no vídeo?" : "Qual destes aparece na imagem?",
       promptMedia,
       options: shuffleOptions(
         [target, ...distractors].map((entry) => ({ id: entry.item.id, label: titleOf(entry), media: null })),
@@ -254,6 +358,24 @@ export function buildSingleAnswerExercise(
   };
 }
 
+const PAIR_TEXT: Record<
+  CategoryContentKind,
+  Record<"match" | "memory", { prompt: string; leftLabel: string; rightLabel: string }>
+> = {
+  "name-meaning": {
+    match: { prompt: "Ligue cada nome ao significado", leftLabel: "Nome", rightLabel: "Significado" },
+    memory: { prompt: "Encontre os pares: nome e significado", leftLabel: "Nome", rightLabel: "Significado" },
+  },
+  "question-answer": {
+    match: { prompt: "Ligue cada pergunta à resposta", leftLabel: "Pergunta", rightLabel: "Resposta" },
+    memory: { prompt: "Encontre os pares: pergunta e resposta", leftLabel: "Pergunta", rightLabel: "Resposta" },
+  },
+  "exercise-goal": {
+    match: { prompt: "Ligue cada exercício à meta", leftLabel: "Exercício", rightLabel: "Meta" },
+    memory: { prompt: "Encontre os pares: exercício e meta", leftLabel: "Exercício", rightLabel: "Meta" },
+  },
+};
+
 export function buildPairExercise(
   format: "match" | "memory",
   pool: StudyPoolEntry[],
@@ -261,11 +383,14 @@ export function buildPairExercise(
   rng: Rng,
   preferItemIds: string[] = [],
 ): PairExercise | null {
-  // Só entram itens com tradução; títulos e traduções repetidos são descartados.
+  const { kind, entries } = categoryView(pool, categoryId);
+  // Perguntas e respostas são textos longos demais para cartas viradas.
+  if (kind === "question-answer" && format === "memory") return null;
+  // Só entram itens com subtítulo; títulos e subtítulos repetidos são descartados.
   const usedTitles = new Set<string>();
   const usedSubtitles = new Set<string>();
   const candidates: StudyPoolEntry[] = [];
-  for (const entry of shuffle(inCategory(pool, categoryId), rng)) {
+  for (const entry of shuffle(entries, rng)) {
     const title = normalizeLabel(titleOf(entry));
     const subtitle = normalizeLabel(subtitleOf(entry));
     if (subtitle === "" || usedTitles.has(title) || usedSubtitles.has(subtitle)) continue;
@@ -290,7 +415,7 @@ export function buildPairExercise(
     id: `${format}:${categoryId}:${itemIds.join(",")}`,
     format,
     categoryId,
-    prompt: format === "match" ? "Ligue cada nome à tradução" : "Encontre os pares: nome e tradução",
+    ...PAIR_TEXT[kind][format],
     pairs: chosen.map((entry) => ({
       itemId: entry.item.id,
       itemBeltSlug: entry.originBelt.slug,
@@ -310,7 +435,10 @@ export function buildOrderExercise(
   categoryId: string,
   rng: Rng,
 ): OrderExercise | null {
-  const entries = inCategory(pool, categoryId);
+  const { kind, entries } = categoryView(pool, categoryId);
+  // Ordem só faz sentido em técnicas que se acumulam de faixa em faixa;
+  // em exercícios físicos, perguntas ou categorias de uma faixa só, a lista não é uma sequência.
+  if (kind !== "name-meaning" || entries.length === 0 || !entries[0].category.cumulative) return null;
 
   const byBelt = new Map<string, StudyPoolEntry[]>();
   for (const entry of entries) {
@@ -376,7 +504,7 @@ const FORMAT_ORDER: StudyFormat[] = ["choice", "media-to-name", "name-to-media",
 
 /** Formatos que a categoria consegue gerar, conforme a elegibilidade do spec. */
 export function eligibleFormats(pool: StudyPoolEntry[], categoryId: string): StudyFormat[] {
-  const entries = inCategory(pool, categoryId);
+  const { entries } = categoryView(pool, categoryId);
   if (entries.length === 0) return [];
   const rng = createRng(ELIGIBILITY_SEED);
   const result: StudyFormat[] = [];

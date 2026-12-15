@@ -199,7 +199,7 @@ test("choice: 4 opcoes distintas, uma correta, rotulo correto e o subtitle", () 
       assert.equal(ex.options.find((o) => o.id === ex.correctOptionId).label, "Chute circular");
     }
     if (ex.variant === "subtitle-to-title") {
-      assert.equal(ex.prompt, 'Qual é o nome em coreano de "Chute circular"?');
+      assert.equal(ex.prompt, 'Qual destes significa "Chute circular"?');
       assert.equal(ex.options.find((o) => o.id === ex.correctOptionId).label, "Dollyo Chagi");
     }
     if (ex.variant === "item-to-belt") {
@@ -237,7 +237,7 @@ test("categoria com 3 itens nao tem choice", () => {
   assert.ok(eligibleFormats(pool, "cat").includes("match"));
   const match = buildPairExercise("match", pool, "cat", createRng(1));
   assert.equal(match.pairs.length, 3);
-  assert.equal(match.prompt, "Ligue cada nome à tradução");
+  assert.equal(match.prompt, "Ligue cada nome ao significado");
   assert.equal(buildPairExercise("memory", pool, "cat", createRng(1)), null);
 });
 
@@ -258,7 +258,7 @@ test("media-to-name e name-to-media", () => {
   const target = pool.find((e) => e.item.title === "Dollyo Chagi");
   const m = buildSingleAnswerExercise("media-to-name", target, pool, createRng(3));
   assert.deepEqual(m.promptMedia, itemMedia(target.item));
-  assert.equal(m.prompt, "Qual é o nome deste movimento?");
+  assert.equal(m.prompt, "Qual destes aparece no vídeo?");
   assert.equal(m.standardMs, 15000);
   assert.equal(m.options.find((o) => o.id === m.correctOptionId).label, "Dollyo Chagi");
 
@@ -311,7 +311,7 @@ test("memory e match usam so itens com subtitle", () => {
   const pool = buildStudyPool(makeCurriculum(), "verde");
   const mem = buildPairExercise("memory", pool, "cat-kibon", createRng(9));
   assert.equal(mem.pairs.length, 4);
-  assert.equal(mem.prompt, "Encontre os pares: nome e tradução");
+  assert.equal(mem.prompt, "Encontre os pares: nome e significado");
   assert.equal(mem.standardMs, 45000);
   for (const p of mem.pairs) {
     const e = pool.find((x) => x.item.id === p.itemId);
@@ -953,4 +953,168 @@ test("media-to-name sorteia entre os vídeos do item e evita alternativas com o 
     const ex = buildSingleAnswerExercise("media-to-name", sharedTarget, sharedPool, createRng(seed));
     if (ex) assert.ok(!ex.options.some((o) => o.id === other.item.id));
   }
+});
+
+// ---- Estilo de resposta por categoria (Construtor) ----
+function makeStyled(categoriesSpec, specs) {
+  const belts = [
+    { slug: "branca", name: "Branca", grade: "10º gub", beltColor: "white", order: 0, isCustomDan: false },
+    { slug: "amarela", name: "Amarela", grade: "8º gub", beltColor: "yellow", order: 1, isCustomDan: false },
+  ];
+  const categories = categoriesSpec.map((c, i) => ({
+    id: c.id,
+    slug: c.id,
+    name: c.name ?? c.id,
+    description: "",
+    order: i,
+    visible: true,
+    cumulative: c.cumulative ?? true,
+    ...(c.answerStyle ? { answerStyle: c.answerStyle } : {}),
+  }));
+  const items = specs.map((s, i) => ({
+    id: `s-${i + 1}`,
+    categoryId: s.cat,
+    beltSlug: s.belt ?? "branca",
+    title: s.title,
+    subtitle: s.subtitle ?? "",
+    notes: "",
+    videoId: s.videoId ?? null,
+    videoTitle: null,
+    imageUrl: s.imageUrl ?? null,
+    imageAlt: null,
+    order: i + 1,
+    archivedAt: null,
+    originalOrder: null,
+  }));
+  return { schemaVersion: 1, belts, categories, items };
+}
+
+const fisicoSpecs = [
+  { cat: "fis", title: "Flexão de Braço", subtitle: "5 repetições" },
+  { cat: "fis", title: "Abdominal", subtitle: "10 repetições" },
+  { cat: "fis", title: "Agachamento", subtitle: "10 repetições" },
+  { cat: "fis", title: "Polichinelos", subtitle: "20 repetições" },
+  { cat: "fis", title: "Burpee", subtitle: "5 repetições" },
+  { cat: "fis", belt: "amarela", title: "Flexão de Braço", subtitle: "10 repetições" },
+  { cat: "fis", belt: "amarela", title: "Burpee", subtitle: "5 repetições" },
+];
+
+const { categoryContentKind } = loadModule("./answer-style.ts");
+
+test("estilo automatico: pergunta, meta ou nome conforme o conteudo", () => {
+  assert.equal(categoryContentKind(fisicoSpecs.map((s) => ({ title: s.title, subtitle: s.subtitle }))), "exercise-goal");
+  assert.equal(
+    categoryContentKind([
+      { title: "Qual o juramento?", subtitle: "" },
+      { title: "O que significa Tae Kwon Do?", subtitle: "O caminho dos pés e das mãos" },
+    ]),
+    "question-answer",
+  );
+  assert.equal(categoryContentKind([{ title: "Hana", subtitle: '"Um" (1)' }, { title: "Tul", subtitle: '"Dois" (2)' }]), "name-meaning");
+});
+
+test("exercicio e meta: nunca pergunta nome em coreano e usa so a faixa atual", () => {
+  const c = makeStyled([{ id: "fis", cumulative: false }], fisicoSpecs);
+  const pool = buildStudyPool(c, "branca");
+  for (const target of pool) {
+    for (let seed = 1; seed <= 30; seed += 1) {
+      const ex = buildSingleAnswerExercise("choice", target, pool, createRng(seed));
+      assert.ok(ex, target.item.title);
+      assert.equal(ex.variant, "exercise-to-goal");
+      assert.equal(ex.prompt, `Qual é a meta de ${target.item.title} na faixa Branca?`);
+      assert.equal(ex.options.length, 4);
+      assert.equal(new Set(ex.options.map((o) => norm(o.label))).size, 4);
+      assert.equal(ex.options.find((o) => o.id === ex.correctOptionId).label, target.item.subtitle);
+      assert.ok(ex.options.every((o) => /repetições$/.test(o.label)));
+    }
+  }
+  const match = buildPairExercise("match", pool, "fis", createRng(1));
+  assert.equal(match.prompt, "Ligue cada exercício à meta");
+  assert.equal(match.leftLabel, "Exercício");
+  assert.equal(match.rightLabel, "Meta");
+  assert.equal(buildOrderExercise(pool, "fis", createRng(1)), null);
+
+  // Cumulativo: a meta da faixa anterior nao entra (Burpee 5 da Branca x Amarela)
+  const cum = buildStudyPool(makeStyled([{ id: "fis", cumulative: true }], fisicoSpecs), "amarela");
+  const ex = buildSingleAnswerExercise("choice", cum.find((e) => e.item.id === "s-6"), cum, createRng(2));
+  assert.ok(ex.prompt.endsWith("na faixa Amarela?"));
+  assert.equal(buildSingleAnswerExercise("choice", cum.find((e) => e.item.id === "s-1"), cum, createRng(2)), null);
+});
+
+test("meta: unidade no singular vira plural nas alternativas criadas", () => {
+  const c = makeStyled(
+    [{ id: "fis", cumulative: false, answerStyle: "exercise-goal" }],
+    [{ cat: "fis", title: "Bananeira", subtitle: "1 minuto" }],
+  );
+  const pool = buildStudyPool(c, "branca");
+  const ex = buildSingleAnswerExercise("choice", pool[0], pool, createRng(1));
+  assert.equal(ex.options.length, 4);
+  assert.ok(ex.options.filter((o) => o.id !== ex.correctOptionId).every((o) => /minutos$/.test(o.label)));
+});
+
+test("pergunta e resposta: pergunta e o titulo, opcoes sao respostas; sem resposta fica fora", () => {
+  const c = makeStyled(
+    [{ id: "qa", cumulative: false }],
+    [
+      { cat: "qa", title: "Qual o nome do estilo que praticamos?", subtitle: "Kukkiwon" },
+      { cat: "qa", title: "O que significa Tae Kwon Do?", subtitle: "O caminho dos pés e das mãos" },
+      { cat: "qa", title: "Quais os 5 princípios?", subtitle: "Cortesia, Integridade, Perseverança" },
+      { cat: "qa", title: "Qual a cor da primeira faixa?", subtitle: "Branca" },
+      { cat: "qa", title: "Qual o juramento do Taekwondo?", videoId: "vid-juramento" },
+    ],
+  );
+  const pool = buildStudyPool(c, "branca");
+  const ex = buildSingleAnswerExercise("choice", pool[0], pool, createRng(1));
+  assert.equal(ex.variant, "question-to-answer");
+  assert.equal(ex.prompt, "Qual o nome do estilo que praticamos?");
+  assert.equal(ex.options.find((o) => o.id === ex.correctOptionId).label, "Kukkiwon");
+  const juramento = pool.find((e) => e.item.title.startsWith("Qual o juramento"));
+  for (const format of ["choice", "media-to-name", "name-to-media"]) {
+    assert.equal(buildSingleAnswerExercise(format, juramento, pool, createRng(1)), null);
+  }
+  const match = buildPairExercise("match", pool, "qa", createRng(1));
+  assert.equal(match.prompt, "Ligue cada pergunta à resposta");
+  assert.equal(buildPairExercise("memory", pool, "qa", createRng(1)), null);
+  assert.deepEqual(eligibleFormats(pool, "qa"), ["choice", "match"]);
+});
+
+test("nome e significado nao usa itens com titulo em forma de pergunta", () => {
+  const c = makeStyled(
+    [{ id: "cnt" }],
+    [
+      { cat: "cnt", title: "Hana", subtitle: '"Um" (1)' },
+      { cat: "cnt", title: "Tul", subtitle: '"Dois" (2)' },
+      { cat: "cnt", title: "Set", subtitle: '"Três" (3)' },
+      { cat: "cnt", title: "Net", subtitle: '"Quatro" (4)' },
+      { cat: "cnt", title: "Como se conta 5?", subtitle: "Daseot" },
+    ],
+  );
+  const pool = buildStudyPool(c, "branca");
+  for (let seed = 1; seed <= 30; seed += 1) {
+    const ex = buildSingleAnswerExercise("choice", pool[0], pool, createRng(seed));
+    assert.ok(ex.options.every((o) => !o.label.includes("?") && o.label !== "Daseot"));
+    if (ex.variant === "subtitle-to-title") assert.equal(ex.prompt, 'Qual destes significa "Um" (1)?');
+  }
+  assert.equal(buildSingleAnswerExercise("choice", pool[4], pool, createRng(1)), null);
+});
+
+test("estilo escolhido no Construtor vence o automatico; so para estudar fica fora do treino", () => {
+  const forced = buildStudyPool(
+    makeStyled([{ id: "fis", cumulative: false, answerStyle: "name-meaning" }], fisicoSpecs),
+    "branca",
+  );
+  const ex = buildPairExercise("match", forced, "fis", createRng(1));
+  assert.equal(ex.leftLabel, "Nome");
+
+  const hidden = buildStudyPool(
+    makeStyled([{ id: "fis", cumulative: false, answerStyle: "study-only" }], fisicoSpecs),
+    "branca",
+  );
+  assert.deepEqual(eligibleFormats(hidden, "fis"), []);
+  assert.equal(buildSingleAnswerExercise("choice", hidden[0], hidden, createRng(1)), null);
+});
+
+test("link do YouTube no campo de imagem vira video", () => {
+  const c = makeStyled([{ id: "p" }], [{ cat: "p", title: "Kibon Ee Bo", imageUrl: "https://www.youtube.com/watch?v=GWE0qobHmxI" }]);
+  assert.deepEqual(itemMedia(c.items[0]), { kind: "video", videoId: "GWE0qobHmxI" });
 });

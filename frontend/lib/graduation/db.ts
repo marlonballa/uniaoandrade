@@ -4,6 +4,7 @@ import type { BeltLevel } from "@/lib/blog";
 import { getSql } from "@/lib/open-andrade/database";
 import { applyGraduationAction, type GraduationAdminAction } from "./actions";
 import { GraduationValidationError } from "./rules";
+import { isCategoryAnswerStyle } from "./answer-style";
 import {
   buildInitialGraduationCurriculum,
   type DonjakArchivedOverride,
@@ -217,6 +218,7 @@ function mapCategoryRow(row: Record<string, unknown>): GraduationCategory {
     order: Number(row.sort_order),
     visible: Boolean(row.visible),
     cumulative: row.cumulative === undefined ? true : Boolean(row.cumulative),
+    answerStyle: isCategoryAnswerStyle(row.answer_style) ? row.answer_style : "auto",
   };
 }
 
@@ -356,6 +358,11 @@ export function createGraduationRepository(
     `;
 
     await sql`
+      ALTER TABLE public.graduation_categories
+      ADD COLUMN IF NOT EXISTS answer_style text NOT NULL DEFAULT 'auto'
+    `;
+
+    await sql`
       ALTER TABLE public.graduation_items
       ADD COLUMN IF NOT EXISTS extra_video_ids text[] NOT NULL DEFAULT '{}'
     `;
@@ -435,7 +442,7 @@ export function createGraduationRepository(
       seedQueries.push(
         sql`
           INSERT INTO public.graduation_categories (
-            id, slug, name, description, sort_order, visible, cumulative
+            id, slug, name, description, sort_order, visible, cumulative, answer_style
           )
           VALUES (
             ${category.id},
@@ -444,7 +451,8 @@ export function createGraduationRepository(
             ${category.description},
             ${clampSortOrder(category.order)},
             ${category.visible},
-            ${category.cumulative}
+            ${category.cumulative},
+            ${category.answerStyle ?? "auto"}
           )
           ON CONFLICT DO NOTHING
         `,
@@ -515,7 +523,7 @@ export function createGraduationRepository(
         ORDER BY sort_order ASC
       `,
       sql`
-        SELECT id, slug, name, description, sort_order, visible, cumulative
+        SELECT id, slug, name, description, sort_order, visible, cumulative, answer_style
         FROM public.graduation_categories
         ORDER BY sort_order ASC
       `,
@@ -652,7 +660,7 @@ export function createGraduationRepository(
           ...buildChangedCategoryOrderQueries(current, next),
           sql`
             INSERT INTO public.graduation_categories (
-              id, slug, name, description, sort_order, visible, cumulative
+              id, slug, name, description, sort_order, visible, cumulative, answer_style
             )
             VALUES (
               ${created.id},
@@ -661,7 +669,8 @@ export function createGraduationRepository(
               ${created.description},
               ${clampSortOrder(created.order)},
               ${created.visible},
-              ${created.cumulative}
+              ${created.cumulative},
+              ${created.answerStyle ?? "auto"}
             )
           `,
         ];
@@ -680,6 +689,7 @@ export function createGraduationRepository(
                 description = ${updated.description},
                 visible = ${updated.visible},
                 cumulative = ${updated.cumulative},
+                answer_style = ${updated.answerStyle ?? "auto"},
                 updated_at = now()
             WHERE id = ${updated.id}
           `,

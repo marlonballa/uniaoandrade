@@ -249,7 +249,7 @@ function createInMemoryNeonMock(options = {}) {
     }
 
     if (upper.startsWith("INSERT INTO PUBLIC.GRADUATION_CATEGORIES")) {
-      const [id, slug, name, description, sort_order, visible, cumulative] = values;
+      const [id, slug, name, description, sort_order, visible, cumulative, answer_style] = values;
       if (!Number.isInteger(sort_order) || sort_order < 0) {
         throw createPgError("23514", "graduation_categories_sort_order_check violated");
       }
@@ -268,6 +268,7 @@ function createInMemoryNeonMock(options = {}) {
         sort_order,
         visible: Boolean(visible),
         cumulative: cumulative === undefined ? true : Boolean(cumulative),
+        answer_style: answer_style ?? "auto",
       });
       return [];
     }
@@ -342,7 +343,7 @@ function createInMemoryNeonMock(options = {}) {
     }
 
     if (upper.startsWith("UPDATE PUBLIC.GRADUATION_CATEGORIES SET SLUG =")) {
-      const [slug, name, description, visible, cumulative, id] = values;
+      const [slug, name, description, visible, cumulative, answer_style, id] = values;
       const existing = state.categories.get(id);
       if (existing) {
         state.categories.set(id, {
@@ -352,6 +353,7 @@ function createInMemoryNeonMock(options = {}) {
           description,
           visible: Boolean(visible),
           cumulative: Boolean(cumulative),
+          answer_style,
         });
       }
       return [];
@@ -1010,4 +1012,19 @@ test("db persists category cumulative flag and migrates existing DB without cumu
     patch: { cumulative: true },
   });
   assert.equal(afterToggle.categories.find((c) => c.id === created.id)?.cumulative, true);
+  assert.equal(afterToggle.categories.find((c) => c.id === created.id)?.answerStyle, "auto");
+
+  const afterStyle = await repo.executeAction({
+    type: "update-category",
+    categoryId: created.id,
+    patch: { answerStyle: "exercise-goal" },
+  });
+  const styled = afterStyle.categories.find((c) => c.id === created.id);
+  assert.equal(styled?.answerStyle, "exercise-goal");
+  assert.equal(styled?.cumulative, true);
+
+  await assert.rejects(
+    repo.executeAction({ type: "update-category", categoryId: created.id, patch: { answerStyle: "qualquer" } }),
+    /Estilo de resposta/,
+  );
 });

@@ -17,7 +17,8 @@ import {
   updateItem,
   validatePersistedImageUrl,
 } from "./rules";
-import type { BeltSlug, GraduationCurriculum } from "./types";
+import { isCategoryAnswerStyle } from "./answer-style";
+import type { BeltSlug, CategoryAnswerStyle, GraduationCurriculum } from "./types";
 
 export type GraduationAdminAction =
   | {
@@ -26,11 +27,18 @@ export type GraduationAdminAction =
       description?: string;
       visible?: boolean;
       cumulative?: boolean;
+      answerStyle?: CategoryAnswerStyle;
     }
   | {
       type: "update-category";
       categoryId: string;
-      patch: { name?: string; description?: string; visible?: boolean; cumulative?: boolean };
+      patch: {
+        name?: string;
+        description?: string;
+        visible?: boolean;
+        cumulative?: boolean;
+        answerStyle?: CategoryAnswerStyle;
+      };
     }
   | { type: "reorder-category"; categoryId: string; direction: -1 | 1 }
   | { type: "move-category"; categoryId: string; targetIndex: number }
@@ -110,6 +118,16 @@ function optionalBoolean(value: unknown, message: string): boolean | undefined {
   return value;
 }
 
+function optionalAnswerStyle(value: unknown): CategoryAnswerStyle | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+  if (!isCategoryAnswerStyle(value)) {
+    throw new GraduationValidationError("Estilo de resposta da categoria inválido.");
+  }
+  return value;
+}
+
 function optionalStringArray(value: unknown): string[] | undefined {
   if (value === undefined) {
     return undefined;
@@ -179,6 +197,7 @@ export function parseGraduationAdminAction(raw: unknown): GraduationAdminAction 
           payload.cumulative,
           "Configuração cumulativa da categoria inválida.",
         ),
+        answerStyle: optionalAnswerStyle(payload.answerStyle),
       };
     }
 
@@ -192,6 +211,7 @@ export function parseGraduationAdminAction(raw: unknown): GraduationAdminAction 
         description?: string;
         visible?: boolean;
         cumulative?: boolean;
+        answerStyle?: CategoryAnswerStyle;
       } = {};
       if (patchRaw.name !== undefined) {
         patch.name = requireNonEmptyString(patchRaw.name, "Informe o nome da categoria.");
@@ -213,6 +233,9 @@ export function parseGraduationAdminAction(raw: unknown): GraduationAdminAction 
           patchRaw.cumulative,
           "Configuração cumulativa da categoria inválida.",
         );
+      }
+      if (patchRaw.answerStyle !== undefined) {
+        patch.answerStyle = optionalAnswerStyle(patchRaw.answerStyle);
       }
       return {
         type: "update-category",
@@ -412,6 +435,7 @@ export function applyGraduationAction(
         description: action.description,
         visible: action.visible,
         cumulative: action.cumulative,
+        answerStyle: action.answerStyle,
       }).curriculum;
 
     case "update-category":

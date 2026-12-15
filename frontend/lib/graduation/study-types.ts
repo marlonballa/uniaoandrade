@@ -13,7 +13,15 @@ export type StudyPoolEntry = {
   isNew: boolean;
 };
 
-export type ChoiceVariant = "title-to-subtitle" | "subtitle-to-title" | "item-to-belt";
+export type ChoiceVariant =
+  | "title-to-subtitle"
+  | "subtitle-to-title"
+  | "item-to-belt"
+  | "question-to-answer"
+  | "exercise-to-goal";
+
+/** Como o treino lê os itens de uma categoria (estilo escolhido no Construtor ou detectado). */
+export type CategoryContentKind = "name-meaning" | "question-answer" | "exercise-goal";
 
 export type ChoiceOption = { id: string; label: string; media: StudyMedia | null };
 
@@ -38,6 +46,9 @@ export type PairExercise = {
   format: "match" | "memory";
   categoryId: string;
   prompt: string;
+  /** Títulos das colunas do jogo de ligar (ex.: "Nome" e "Significado"). */
+  leftLabel: string;
+  rightLabel: string;
   pairs: { itemId: string; itemBeltSlug: string; left: string; right: string }[];
   standardMs: number;
 };
