@@ -41,8 +41,9 @@ export const CATEGORY_ANSWER_STYLE_COPY: Record<CategoryAnswerStyle, CategoryAns
   },
   "question-answer": {
     label: "Pergunta e resposta",
-    description: "Título é a pergunta e o subtítulo, a resposta curta. Sem resposta, o item fica só para estudar.",
-    example: "\"Qual o nome do estilo que praticamos?\" com 4 respostas",
+    description:
+      "Título é a pergunta. A resposta vai no subtítulo (curta) ou em \"Resposta com vários itens\" (juramento, princípios). Sem resposta, o item fica só para estudar.",
+    example: "\"Qual o nome do estilo?\" · \"O que vem depois de Cortesia?\" · \"Coloque o juramento na ordem\"",
     subtitleLabel: "Resposta curta",
     subtitlePlaceholder: "Ex.: Kukkiwon",
   },
@@ -71,6 +72,11 @@ export function categoryAnswerStyleOf(category: { answerStyle?: CategoryAnswerSt
   return isCategoryAnswerStyle(category.answerStyle) ? category.answerStyle : "auto";
 }
 
+/** Partes da resposta com vários itens, sem linhas vazias. */
+export function answerItemsOf(item: { answerItems?: string[] }): string[] {
+  return (item.answerItems ?? []).map((entry) => entry.trim()).filter((entry) => entry !== "");
+}
+
 /** Título escrito como pergunta ("Qual o juramento do Taekwondo?"): não é um nome. */
 export function isQuestionTitle(title: string): boolean {
   return /\?\s*$/.test(title.trim());
@@ -87,9 +93,13 @@ function isGoalSubtitle(subtitle: string): boolean {
  * maioria dos subtítulos começando com número → exercício e meta;
  * senão → nome e significado.
  */
-export function categoryContentKind(items: { title: string; subtitle?: string | null }[]): DetectedAnswerStyle {
+export function categoryContentKind(
+  items: { title: string; subtitle?: string | null; answerItems?: string[] }[],
+): DetectedAnswerStyle {
   if (items.length === 0) return "name-meaning";
-  const questions = items.filter((item) => isQuestionTitle(item.title)).length;
+  const questions = items.filter(
+    (item) => isQuestionTitle(item.title) || answerItemsOf(item).length >= 2,
+  ).length;
   if (questions * 2 >= items.length) return "question-answer";
   const withSubtitle = items.filter((item) => (item.subtitle ?? "").trim() !== "");
   const goals = withSubtitle.filter((item) => isGoalSubtitle(item.subtitle ?? "")).length;

@@ -1118,3 +1118,48 @@ test("link do YouTube no campo de imagem vira video", () => {
   const c = makeStyled([{ id: "p" }], [{ cat: "p", title: "Kibon Ee Bo", imageUrl: "https://www.youtube.com/watch?v=GWE0qobHmxI" }]);
   assert.deepEqual(itemMedia(c.items[0]), { kind: "video", videoId: "GWE0qobHmxI" });
 });
+
+test("resposta com varios itens: o que vem depois, intruso e ordem", () => {
+  const juramento = ["Observar as regras", "Respeitar o mestre", "Nunca fazer mau uso", "Ser campeão da liberdade", "Construir um mundo de paz"];
+  const principios = ["Cortesia", "Integridade", "Perseverança", "Autocontrole", "Espírito Indomável"];
+  const c = makeStyled(
+    [{ id: "qa", cumulative: false }],
+    [
+      { cat: "qa", title: "Qual o juramento do Taekwondo?" },
+      { cat: "qa", title: "Quais os 5 princípios?" },
+      { cat: "qa", title: "Qual o nome do estilo?", subtitle: "Kukkiwon" },
+    ],
+  );
+  c.items[0].answerItems = juramento;
+  c.items[1].answerItems = principios;
+  const pool = buildStudyPool(c, "branca");
+  const target = pool[0];
+  const variants = new Set();
+  for (let seed = 1; seed <= 60; seed += 1) {
+    const ex = buildSingleAnswerExercise("choice", target, pool, createRng(seed));
+    assert.ok(ex);
+    variants.add(ex.variant);
+    assert.equal(ex.options.length, 4);
+    assert.equal(new Set(ex.options.map((o) => norm(o.label))).size, 4);
+    const right = ex.options.find((o) => o.id === ex.correctOptionId).label;
+    if (ex.variant === "list-next") {
+      const before = juramento.find((p) => ex.prompt.includes(`"${p}"`));
+      assert.equal(juramento.indexOf(right), juramento.indexOf(before) + 1);
+    } else {
+      assert.equal(ex.variant, "list-intruder");
+      assert.ok(!juramento.includes(right));
+      assert.ok(ex.options.filter((o) => o.id !== ex.correctOptionId).every((o) => juramento.includes(o.label)));
+    }
+  }
+  assert.deepEqual([...variants].sort(), ["list-intruder", "list-next"]);
+
+  const order = buildOrderExercise(pool, "qa", createRng(3));
+  assert.ok(order.prompt.startsWith("Coloque na ordem: "));
+  const list = order.steps[0].itemId === "s-1" ? juramento : principios;
+  assert.deepEqual(order.steps.map((s) => s.label), list);
+
+  // "Kukkiwon" agora tem alternativas vindas das partes das listas
+  const kuk = buildSingleAnswerExercise("choice", pool[2], pool, createRng(1));
+  assert.equal(kuk.options.length, 4);
+  assert.ok(eligibleFormats(pool, "qa").includes("order"));
+});

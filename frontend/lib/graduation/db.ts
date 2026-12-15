@@ -235,6 +235,9 @@ function mapItemRow(row: Record<string, unknown>): GraduationItem {
     extraVideoIds: Array.isArray(row.extra_video_ids)
       ? row.extra_video_ids.filter((id): id is string => typeof id === "string" && id.length > 0)
       : [],
+    answerItems: Array.isArray(row.answer_items)
+      ? row.answer_items.filter((entry): entry is string => typeof entry === "string" && entry.length > 0)
+      : [],
     imageUrl: row.image_url == null ? null : String(row.image_url),
     imageAlt: row.image_alt == null ? null : String(row.image_alt),
     order: Number(row.sort_order),
@@ -368,6 +371,11 @@ export function createGraduationRepository(
     `;
 
     await sql`
+      ALTER TABLE public.graduation_items
+      ADD COLUMN IF NOT EXISTS answer_items text[] NOT NULL DEFAULT '{}'
+    `;
+
+    await sql`
       CREATE INDEX IF NOT EXISTS graduation_belts_sort_order_idx
         ON public.graduation_belts (sort_order)
     `;
@@ -476,7 +484,8 @@ export function createGraduationRepository(
             sort_order,
             archived_at,
             original_order,
-            extra_video_ids
+            extra_video_ids,
+            answer_items
           )
           VALUES (
             ${item.id},
@@ -492,7 +501,8 @@ export function createGraduationRepository(
             ${clampSortOrder(item.order)},
             ${item.archivedAt},
             ${item.originalOrder === null ? null : clampSortOrder(item.originalOrder)},
-            ${item.extraVideoIds ?? []}
+            ${item.extraVideoIds ?? []},
+            ${item.answerItems ?? []}
           )
           ON CONFLICT DO NOTHING
         `,
@@ -542,7 +552,8 @@ export function createGraduationRepository(
           sort_order,
           archived_at,
           original_order,
-          extra_video_ids
+          extra_video_ids,
+          answer_items
         FROM public.graduation_items
         ORDER BY sort_order ASC, id ASC
       `,
@@ -794,7 +805,8 @@ export function createGraduationRepository(
               sort_order,
               archived_at,
               original_order,
-              extra_video_ids
+              extra_video_ids,
+              answer_items
             )
             VALUES (
               ${created.id},
@@ -810,7 +822,8 @@ export function createGraduationRepository(
               ${clampSortOrder(created.order)},
               ${created.archivedAt},
               ${created.originalOrder === null ? null : clampSortOrder(created.originalOrder)},
-              ${created.extraVideoIds ?? []}
+              ${created.extraVideoIds ?? []},
+              ${created.answerItems ?? []}
             )
           `,
         ];
@@ -834,6 +847,7 @@ export function createGraduationRepository(
                 image_alt = ${updated.imageAlt},
                 sort_order = ${clampSortOrder(updated.order)},
                 extra_video_ids = ${updated.extraVideoIds ?? []},
+                answer_items = ${updated.answerItems ?? []},
                 updated_at = now()
             WHERE id = ${updated.id}
           `,

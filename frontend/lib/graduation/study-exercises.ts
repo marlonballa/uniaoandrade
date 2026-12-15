@@ -1,4 +1,9 @@
-import { categoryAnswerStyleOf, categoryContentKind, isQuestionTitle } from "@/lib/graduation/answer-style";
+import {
+  answerItemsOf,
+  categoryAnswerStyleOf,
+  categoryContentKind,
+  isQuestionTitle,
+} from "@/lib/graduation/answer-style";
 import { itemMedia, itemMediaVariants, mediaKey } from "@/lib/graduation/study-pool";
 import { createRng, shuffle, type Rng } from "@/lib/graduation/study-random";
 import {
@@ -50,8 +55,8 @@ function categoryView(pool: StudyPoolEntry[], categoryId: string): CategoryView 
   if (style === "study-only") return { kind: "name-meaning", entries: [] };
   const kind = style === "auto" ? categoryContentKind(all.map((entry) => entry.item)) : style;
   if (kind === "question-answer") {
-    // Sem resposta cadastrada não há o que perguntar.
-    return { kind, entries: all.filter((entry) => isQuestionTitle(titleOf(entry)) && subtitleOf(entry) !== "") };
+    // Sem resposta cadastrada (curta ou com vários itens) não há o que perguntar.
+    return { kind, entries: all.filter((entry) => subtitleOf(entry) !== "" || isListEntry(entry)) };
   }
   if (kind === "exercise-goal") {
     // A meta muda de faixa para faixa: vale só a da faixa mais recente da categoria.
@@ -59,6 +64,84 @@ function categoryView(pool: StudyPoolEntry[], categoryId: string): CategoryView 
     return { kind, entries: all.filter((entry) => entry.originBelt.order === latest) };
   }
   return { kind, entries: all.filter((entry) => !isQuestionTitle(titleOf(entry))) };
+}
+
+function partsOf(entry: StudyPoolEntry): string[] {
+  return answerItemsOf(entry.item);
+}
+
+/** Item com resposta de vários itens (juramento, princípios...). */
+function isListEntry(entry: StudyPoolEntry): boolean {
+  return partsOf(entry).length >= 2;
+}
+
+/** Respostas de outras perguntas da categoria, para servir de alternativa errada. */
+function foreignAnswers(target: StudyPoolEntry, categoryEntries: StudyPoolEntry[], rng: Rng): string[] {
+  const own = new Set(partsOf(target).map(normalizeLabel));
+  const labels: string[] = [];
+  const seen = new Set<string>();
+  for (const entry of shuffle(categoryEntries, rng)) {
+    if (entry.item.id === target.item.id) continue;
+    for (const label of [...partsOf(entry), subtitleOf(entry)]) {
+      const key = normalizeLabel(label);
+      if (key === "" || own.has(key) || seen.has(key)) continue;
+      seen.add(key);
+      labels.push(label);
+    }
+  }
+  return shuffle(labels, rng);
+}
+
+/** Perguntas sobre uma resposta de vários itens: o que vem depois e qual não faz parte. */
+function buildListChoices(target: StudyPoolEntry, categoryEntries: StudyPoolEntry[], rng: Rng): ChoiceBuild[] {
+  const parts = partsOf(target);
+  const needed = CHOICE_OPTIONS - 1;
+  const foreign = foreignAnswers(target, categoryEntries, rng);
+  const title = titleOf(target);
+  const builds: ChoiceBuild[] = [];
+
+  const at = Math.floor(rng() * (parts.length - 1));
+  const correct = parts[at + 1];
+  const used = new Set([normalizeLabel(parts[at]), normalizeLabel(correct)]);
+  const wrong: string[] = [];
+  for (const label of [...shuffle(parts, rng), ...foreign]) {
+    if (wrong.length >= needed) break;
+    const key = normalizeLabel(label);
+    if (used.has(key)) continue;
+    used.add(key);
+    wrong.push(label);
+  }
+  if (wrong.length === needed) {
+    builds.push({
+      variant: "list-next",
+      prompt: `${title} O que vem depois de ${quoted(parts[at])}?`,
+      options: shuffleOptions(
+        [
+          { id: target.item.id, label: correct, media: null },
+          ...wrong.map((label, index) => ({ id: `wrong:${index}`, label, media: null })),
+        ],
+        rng,
+      ),
+      correctOptionId: target.item.id,
+    });
+  }
+
+  if (parts.length >= needed && foreign.length > 0) {
+    const kept = shuffle(parts, rng).slice(0, needed);
+    builds.push({
+      variant: "list-intruder",
+      prompt: `${title} Qual destes NÃO faz parte da resposta?`,
+      options: shuffleOptions(
+        [
+          { id: target.item.id, label: foreign[0], media: null },
+          ...kept.map((label, index) => ({ id: `part:${index}`, label, media: null })),
+        ],
+        rng,
+      ),
+      correctOptionId: target.item.id,
+    });
+  }
+  return builds;
 }
 
 /** Põe aspas só quando o texto ainda não tem. */
@@ -132,14 +215,28 @@ function shuffleOptions(options: ChoiceOption[], rng: Rng): ChoiceOption[] {
 }
 
 function buildQuestionAnswer(target: StudyPoolEntry, categoryEntries: StudyPoolEntry[], rng: Rng): ChoiceBuild[] {
-  const distractors = pickDistractors(target, categoryEntries, CHOICE_OPTIONS - 1, rng, subtitleOf);
-  if (distractors.length < CHOICE_OPTIONS - 1) return [];
+  const needed = CHOICE_OPTIONS - 1;
+  const answer = subtitleOf(target);
+  // Primeiro as respostas curtas das outras perguntas; faltando, partes de respostas com vários itens.
+  const short = pickDistractors(target, categoryEntries, needed, rng, subtitleOf).map(subtitleOf);
+  const used = new Set([answer, ...short].map(normalizeLabel));
+  const wrong = [...short];
+  for (const label of foreignAnswers(target, categoryEntries, rng)) {
+    if (wrong.length >= needed) break;
+    if (used.has(normalizeLabel(label))) continue;
+    used.add(normalizeLabel(label));
+    wrong.push(label);
+  }
+  if (wrong.length < needed) return [];
   return [
     {
       variant: "question-to-answer",
       prompt: titleOf(target),
       options: shuffleOptions(
-        [target, ...distractors].map((entry) => ({ id: entry.item.id, label: subtitleOf(entry), media: null })),
+        [
+          { id: target.item.id, label: answer, media: null },
+          ...wrong.map((label, index) => ({ id: `wrong:${index}`, label, media: null })),
+        ],
         rng,
       ),
       correctOptionId: target.item.id,
@@ -184,7 +281,11 @@ function buildChoiceVariants(
   kind: CategoryContentKind,
   rng: Rng,
 ): ChoiceBuild[] {
-  if (kind === "question-answer") return buildQuestionAnswer(target, categoryEntries, rng);
+  if (kind === "question-answer") {
+    return isListEntry(target)
+      ? buildListChoices(target, categoryEntries, rng)
+      : buildQuestionAnswer(target, categoryEntries, rng);
+  }
   if (kind === "exercise-goal") return buildExerciseGoal(target, categoryEntries, rng);
   const builds: ChoiceBuild[] = [];
   const needed = CHOICE_OPTIONS - 1;
@@ -436,6 +537,7 @@ export function buildOrderExercise(
   rng: Rng,
 ): OrderExercise | null {
   const { kind, entries } = categoryView(pool, categoryId);
+  if (kind === "question-answer") return buildListOrderExercise(entries, categoryId, rng);
   // Ordem só faz sentido em técnicas que se acumulam de faixa em faixa;
   // em exercícios físicos, perguntas ou categorias de uma faixa só, a lista não é uma sequência.
   if (kind !== "name-meaning" || entries.length === 0 || !entries[0].category.cumulative) return null;
@@ -496,6 +598,32 @@ export function buildOrderExercise(
       itemBeltSlug: entry.originBelt.slug,
       label: titleOf(entry),
     })),
+    standardMs: STUDY_STANDARD_MS.order,
+  };
+}
+
+const MAX_LIST_STEPS = 6;
+const LIST_WINDOW = 5;
+
+/** Monta na ordem as partes de uma resposta de vários itens (ex.: o juramento). */
+function buildListOrderExercise(entries: StudyPoolEntry[], categoryId: string, rng: Rng): OrderExercise | null {
+  const lists = entries.filter((entry) => new Set(partsOf(entry).map(normalizeLabel)).size >= 3);
+  if (lists.length === 0) return null;
+  const target = lists[Math.floor(rng() * lists.length)];
+  const parts = partsOf(target);
+  let start = 0;
+  let steps = parts;
+  if (parts.length > MAX_LIST_STEPS) {
+    start = Math.floor(rng() * (parts.length - LIST_WINDOW + 1));
+    steps = parts.slice(start, start + LIST_WINDOW);
+  }
+  if (new Set(steps.map(normalizeLabel)).size !== steps.length) return null;
+  return {
+    id: `order:${categoryId}:${target.item.id}:${start}`,
+    format: "order",
+    categoryId,
+    prompt: `Coloque na ordem: ${titleOf(target)}`,
+    steps: steps.map((label) => ({ itemId: target.item.id, itemBeltSlug: target.originBelt.slug, label })),
     standardMs: STUDY_STANDARD_MS.order,
   };
 }

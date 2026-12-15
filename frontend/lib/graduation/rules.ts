@@ -275,6 +275,21 @@ function normalizeItemVideos(
   };
 }
 
+const MAX_ANSWER_ITEMS = 20;
+const MAX_ANSWER_ITEM_LENGTH = 300;
+
+/** Partes da resposta: sem espaços sobrando nem linhas vazias. */
+export function normalizeAnswerItems(input: string[] | undefined): string[] {
+  const items = (input ?? []).map((entry) => entry.trim().replace(/\s+/g, " ")).filter((entry) => entry !== "");
+  if (items.length > MAX_ANSWER_ITEMS) {
+    throw new GraduationValidationError(`Use no máximo ${MAX_ANSWER_ITEMS} itens na resposta.`);
+  }
+  if (items.some((entry) => entry.length > MAX_ANSWER_ITEM_LENGTH)) {
+    throw new GraduationValidationError(`Cada item da resposta pode ter até ${MAX_ANSWER_ITEM_LENGTH} caracteres.`);
+  }
+  return items;
+}
+
 export function extractYouTubeVideoId(input: string): string | null {
   const trimmed = input.trim();
   if (!trimmed) {
@@ -830,6 +845,7 @@ export function createItem(
     videoId?: string | null;
     videoTitle?: string | null;
     extraVideoIds?: string[];
+    answerItems?: string[];
     imageUrl?: string | null;
     imageAlt?: string | null;
   },
@@ -863,6 +879,7 @@ export function createItem(
     videoTitle:
       videoId === null || videos.promoted ? null : normalizeOptionalText(input.videoTitle),
     extraVideoIds: videos.extraVideoIds,
+    answerItems: normalizeAnswerItems(input.answerItems),
     imageUrl,
     imageAlt: imageUrl === null ? null : normalizeOptionalText(input.imageAlt),
     order: bucket.length,
@@ -893,6 +910,7 @@ export function updateItem(
     videoId?: string | null;
     videoTitle?: string | null;
     extraVideoIds?: string[];
+    answerItems?: string[];
     imageUrl?: string | null;
     imageAlt?: string | null;
   },
@@ -947,6 +965,10 @@ export function updateItem(
     videoId: nextVideoId,
     videoTitle: nextVideoTitle,
     extraVideoIds: nextVideos.extraVideoIds,
+    answerItems:
+      patch.answerItems !== undefined
+        ? normalizeAnswerItems(patch.answerItems)
+        : [...(existing.answerItems ?? [])],
     imageUrl: nextImageUrl,
     imageAlt: nextImageAlt,
   };

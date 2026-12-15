@@ -279,6 +279,14 @@ function StudyItemRow({
             </p>
           ) : null}
 
+          {(item.answerItems ?? []).length > 0 ? (
+            <ol className="mt-2 list-decimal space-y-0.5 pl-5 font-sans text-sm leading-relaxed text-muted">
+              {(item.answerItems ?? []).map((entry, index) => (
+                <li key={`${index}-${entry}`}>{entry}</li>
+              ))}
+            </ol>
+          ) : null}
+
           {hasActions ? (
             <div className="mt-3 flex flex-wrap items-center gap-2">
               {videoIds.map((videoId, index) => (

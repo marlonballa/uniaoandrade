@@ -39,6 +39,7 @@ export type ItemUpdatePatch = {
   videoId?: string | null;
   videoTitle?: string | null;
   extraVideoIds?: string[];
+  answerItems?: string[];
   imageUrl?: string | null;
   imageAlt?: string | null;
 };
@@ -140,6 +141,7 @@ function ItemDetailForm({
   const [subtitle, setSubtitle] = useState(item.subtitle);
   const [beltSlug, setBeltSlug] = useState<BeltSlug>(item.beltSlug);
   const [notes, setNotes] = useState(item.notes);
+  const [answerItemsText, setAnswerItemsText] = useState(() => (item.answerItems ?? []).join("\n"));
   const [videoInput, setVideoInput] = useState(item.videoId ?? "");
   const [videoTitle, setVideoTitle] = useState(item.videoTitle ?? "");
   const [extraVideoInputs, setExtraVideoInputs] = useState<string[]>(
@@ -211,7 +213,15 @@ function ItemDetailForm({
   const normalizedDraftImageAlt =
     normalizedDraftImageUrl && imageAlt.trim() ? imageAlt.trim() : null;
 
+  const draftAnswerItems = answerItemsText
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line !== "");
+  const showAnswerItems =
+    answerStyle === "auto" || answerStyle === "question-answer" || (item.answerItems ?? []).length > 0;
+
   const isDirty =
+    draftAnswerItems.join("\n") !== (item.answerItems ?? []).join("\n") ||
     title.trim() !== item.title ||
     subtitle.trim() !== item.subtitle ||
     beltSlug !== item.beltSlug ||
@@ -266,6 +276,7 @@ function ItemDetailForm({
         videoId: normalizedDraftVideoId,
         videoTitle: normalizedDraftVideoTitle,
         extraVideoIds: normalizedDraftExtraVideoIds,
+        answerItems: draftAnswerItems,
         imageUrl: validatedImageUrl,
         imageAlt: validatedImageAlt,
       });
@@ -274,6 +285,7 @@ function ItemDetailForm({
         setTitle(title.trim());
         setSubtitle(subtitle.trim());
         setNotes(notes.trim());
+        setAnswerItemsText(draftAnswerItems.join("\n"));
         setVideoInput(normalizedDraftVideoId ?? "");
         setVideoTitle(normalizedDraftVideoTitle ?? "");
         // Sem vídeo principal, o primeiro extra vira o principal ao salvar.
@@ -530,6 +542,34 @@ function ItemDetailForm({
             className={`${inputClass} mt-1.5`}
           />
         </div>
+
+        {showAnswerItems ? (
+          <div>
+            <label
+              htmlFor="item-detail-answer-items"
+              className="block font-sans text-xs font-semibold text-ink"
+            >
+              Resposta com vários itens (opcional)
+            </label>
+            <textarea
+              id="item-detail-answer-items"
+              rows={4}
+              disabled={formBusy}
+              value={answerItemsText}
+              onChange={(event) => {
+                setAnswerItemsText(event.target.value);
+                setSaveError("");
+              }}
+              placeholder={"Um item por linha, na ordem certa. Ex.:\nCortesia\nIntegridade\nPerseverança"}
+              className={`${inputClass} mt-1.5 resize-y leading-relaxed`}
+            />
+            <p className="mt-1 font-sans text-[11px] text-muted">
+              Para respostas como o juramento ou os princípios. No treino viram perguntas de
+              &quot;o que vem depois&quot;, &quot;qual não faz parte&quot; e &quot;coloque na ordem&quot;.
+              {draftAnswerItems.length > 0 ? ` ${draftAnswerItems.length} ${draftAnswerItems.length === 1 ? "item" : "itens"}.` : ""}
+            </p>
+          </div>
+        ) : null}
 
         <div>
           <label

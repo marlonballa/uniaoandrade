@@ -46,6 +46,8 @@ export type GraduationItem = {
   videoTitle: string | null;
   /** Vídeos adicionais do item, além de `videoId` (o principal). */
   extraVideoIds?: string[];
+  /** Resposta com vários itens (ex.: juramento, princípios), na ordem certa. */
+  answerItems?: string[];
   imageUrl: string | null;
   imageAlt: string | null;
   order: number;

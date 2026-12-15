@@ -56,6 +56,7 @@ export type GraduationAdminAction =
       videoId?: string | null;
       videoTitle?: string | null;
       extraVideoIds?: string[];
+      answerItems?: string[];
       imageUrl?: string | null;
       imageAlt?: string | null;
     }
@@ -70,6 +71,7 @@ export type GraduationAdminAction =
         videoId?: string | null;
         videoTitle?: string | null;
         extraVideoIds?: string[];
+        answerItems?: string[];
         imageUrl?: string | null;
         imageAlt?: string | null;
       };
@@ -309,6 +311,7 @@ export function parseGraduationAdminAction(raw: unknown): GraduationAdminAction 
         videoId: optionalNullableString(payload.videoId, "Identificador do vídeo inválido."),
         videoTitle: optionalNullableString(payload.videoTitle, "Título do vídeo inválido."),
         extraVideoIds: optionalStringArray(payload.extraVideoIds),
+        answerItems: optionalStringArray(payload.answerItems),
         imageUrl: parseOptionalPersistedImageUrl(payload.imageUrl),
         imageAlt: optionalNullableString(payload.imageAlt, "Texto alternativo da imagem inválido."),
       };
@@ -327,6 +330,7 @@ export function parseGraduationAdminAction(raw: unknown): GraduationAdminAction 
         videoId?: string | null;
         videoTitle?: string | null;
         extraVideoIds?: string[];
+        answerItems?: string[];
         imageUrl?: string | null;
         imageAlt?: string | null;
       } = {};
@@ -363,6 +367,9 @@ export function parseGraduationAdminAction(raw: unknown): GraduationAdminAction 
       }
       if (patchRaw.extraVideoIds !== undefined) {
         patch.extraVideoIds = optionalStringArray(patchRaw.extraVideoIds);
+      }
+      if (patchRaw.answerItems !== undefined) {
+        patch.answerItems = optionalStringArray(patchRaw.answerItems);
       }
       if (patchRaw.imageUrl !== undefined) {
         patch.imageUrl = parseOptionalPersistedImageUrl(patchRaw.imageUrl);
@@ -472,6 +479,7 @@ export function applyGraduationAction(
         videoId: action.videoId,
         videoTitle: action.videoTitle,
         extraVideoIds: action.extraVideoIds,
+        answerItems: action.answerItems,
         imageUrl: action.imageUrl,
         imageAlt: action.imageAlt,
       }).curriculum;
