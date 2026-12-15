@@ -20,7 +20,8 @@ export type ChoiceVariant =
   | "question-to-answer"
   | "exercise-to-goal"
   | "list-next"
-  | "list-intruder";
+  | "list-intruder"
+  | "list-member";
 
 /** Como o treino lê os itens de uma categoria (estilo escolhido no Construtor ou detectado). */
 export type CategoryContentKind = "name-meaning" | "question-answer" | "exercise-goal";

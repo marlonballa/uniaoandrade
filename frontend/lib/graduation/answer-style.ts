@@ -1,13 +1,14 @@
 import type { CategoryAnswerStyle, ItemAnswerType } from "@/lib/graduation/types";
 
-export const ITEM_ANSWER_TYPES: readonly ItemAnswerType[] = ["none", "translation", "answer", "goal", "list"];
+export const ITEM_ANSWER_TYPES: readonly ItemAnswerType[] = ["none", "translation", "answer", "goal", "list", "set"];
 
 export const ITEM_ANSWER_TYPE_LABELS: Record<ItemAnswerType, string> = {
   none: "Sem resposta",
   translation: "Tradução ou significado",
   answer: "Resposta curta",
   goal: "Meta (número)",
-  list: "Com várias opções",
+  list: "Sequência (com ordem)",
+  set: "Lista (sem ordem)",
 };
 
 export function isItemAnswerType(value: unknown): value is ItemAnswerType {
@@ -19,6 +20,7 @@ const STYLE_OF_ITEM_TYPE: Record<Exclude<ItemAnswerType, "none">, DetectedAnswer
   translation: "name-meaning",
   answer: "question-answer",
   list: "question-answer",
+  set: "question-answer",
   goal: "exercise-goal",
 };
 type DetectedAnswerStyleBase = "name-meaning" | "question-answer" | "exercise-goal";
