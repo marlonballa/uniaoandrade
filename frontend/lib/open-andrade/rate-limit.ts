@@ -11,7 +11,7 @@ export type RateLimitResult = {
 const localBuckets = new Map<string, { windowStartedAt: number; requestCount: number }>();
 
 function consumeLocalRateLimit(
-  purpose: "registration" | "admin-login" | "admin-delete",
+  purpose: "registration" | "admin-login" | "admin-delete" | "study-report",
   limit: number,
   windowSeconds: number,
 ): RateLimitResult {
@@ -32,7 +32,7 @@ function consumeLocalRateLimit(
 
 export async function consumeRateLimit(
   request: Request,
-  purpose: "registration" | "admin-login" | "admin-delete",
+  purpose: "registration" | "admin-login" | "admin-delete" | "study-report",
   limit: number,
   windowSeconds: number,
 ): Promise<RateLimitResult> {

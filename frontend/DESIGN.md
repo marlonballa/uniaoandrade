@@ -8,6 +8,10 @@ colors:
   paper: "oklch(0.97 0.006 90)"
   red: "oklch(0.56 0.19 27)"
   red-deep: "oklch(0.42 0.17 25)"
+  ok: "oklch(0.68 0.16 150)"
+  ok-deep: "oklch(0.50 0.14 150)"
+  gold: "oklch(0.82 0.15 85)"
+  gold-deep: "oklch(0.62 0.13 70)"
   ink: "oklch(0.20 0.035 264)"
   muted: "oklch(0.44 0.02 264)"
   line: "oklch(0.88 0.01 264)"
@@ -143,6 +147,17 @@ com borda de 1px em `line`, nunca `border-left` colorido.
 - **FAQ**: acordeão controlado por estado React, uma pergunta aberta por
   vez, transição `grid-template-rows` (0fr→1fr) — a única interação
   autoral do site, deliberadamente não repetida em outras seções.
+
+## Treino (game)
+
+Exceção deliberada, restrita a `/graduacao/treinar` (`components/graduation/study/game/`).
+
+- **Fundo arcade**: `navy-deep` com brilho radial de `navy-light`; superfícies de vidro `white/7` com borda `white/15`.
+- **Botão 3D**: sombra inferior sólida (`0_6px_0`) que encolhe para `0_2px_0` e desce 4px em `active`. `play` é `red` com sombra `red-deep` (aqui o vermelho preenche o CTA do treino); `gold` com sombra `gold-deep`; `ghost` é vidro; `correct` usa `ok`/`ok-deep`, `wrong` usa `red`/`red-deep` e treme.
+- **Cartas**: `paper` com `rounded-3xl`, sombra longa, entrada `game-deal`. Arte da carta é tom de categoria mais ícone SVG, nunca um quadro vazio.
+- **Tons de carta**: cinco classes `.study-card-tone-blue|amber|green|violet|rose` em `globals.css`, gradientes suaves de arte; o tom vem da posição da categoria no currículo.
+- **`ok`** só para acerto e progresso confirmado; **`gold`** só para recompensa (carta nova, troféu). Sem emoji, sem linguagem de competição.
+- Animações só com `motion-safe:`; vibração curta em acerto e erro quando o aparelho permite.
 
 ## Do's and Don'ts
 

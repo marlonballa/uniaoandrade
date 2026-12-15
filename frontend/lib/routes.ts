@@ -91,6 +91,13 @@ export const ROUTES: SiteRoute[] = [
       "Conteúdo oficial e cumulativo dos exames de faixa da União Andrade em Catanduva, organizado por graduação e categoria técnica.",
   },
   {
+    href: "/graduacao/treinar",
+    label: "Treinar",
+    title: "Treinar para o exame de graduação",
+    description:
+      "Treine em blocos curtos e faça o Teste de Assimilação da sua faixa, com os mesmos movimentos do exame de graduação da União Andrade.",
+  },
+  {
     href: "/blog",
     label: "Blog",
     title: "Blog",

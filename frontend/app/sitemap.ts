@@ -10,6 +10,7 @@ const PRIORITY: Record<string, number> = {
   "/": 1,
   "/taekwondo-catanduva": 0.9,
   "/graduacao": 0.9,
+  "/graduacao/treinar": 0.7,
   "/taekwondo-infantil-catanduva": 0.8,
   "/taekwondo-adulto-catanduva": 0.8,
   "/sobre": 0.6,
