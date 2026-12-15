@@ -10,16 +10,21 @@ import {
   itemWasWrong,
   type BlockSession,
 } from "@/lib/graduation/study-block";
-import { buildCardCatalog } from "@/lib/graduation/study-cards";
+import { blockProgress, buildCardCatalog } from "@/lib/graduation/study-cards";
 import { buildStudyPool } from "@/lib/graduation/study-pool";
 import { createRng, randomSeed } from "@/lib/graduation/study-random";
 import { buildStudyReport } from "@/lib/graduation/study-report";
+import type { StudyCardInfo } from "@/lib/graduation/study-cards";
 import type { StudyAnswer, StudyExercise } from "@/lib/graduation/study-types";
 import type { GraduationCurriculum } from "@/lib/graduation/types";
 import BlockSummary, { type WeakItemView } from "./BlockSummary";
 import ExerciseRenderer from "./ExerciseRenderer";
-import { focusOnMount, type ExerciseResult } from "./ExerciseShared";
-import StudyProgressBar from "./StudyProgressBar";
+import type { ExerciseResult } from "./ExerciseShared";
+import { CardTray } from "./game/CardTray";
+import { FloatingGain } from "./game/FloatingGain";
+import { GameButton } from "./game/GameButton";
+import { GameHud } from "./game/GameHud";
+import { GameShell } from "./game/GameShell";
 
 type BlockPlayerProps = {
   curriculum: GraduationCurriculum;
@@ -34,7 +39,19 @@ type PlayState = {
   id: number;
   session: BlockSession;
   startedAt: number;
+  /** Instante do fim do bloco; null enquanto há perguntas. */
+  endedAt: number | null;
 };
+
+type Gain = { key: number; text: string; left: number; top: number };
+
+const GAIN_MS = 900;
+
+function exerciseItemIds(exercise: StudyExercise): string[] {
+  if ("pairs" in exercise) return exercise.pairs.map((pair) => pair.itemId);
+  if ("steps" in exercise) return exercise.steps.map((step) => step.itemId);
+  return [exercise.itemId];
+}
 
 function answerItems(exercise: StudyExercise, result: ExerciseResult): StudyAnswer["items"] {
   const items =
@@ -47,14 +64,6 @@ function answerItems(exercise: StudyExercise, result: ExerciseResult): StudyAnsw
   // Acerto por item: só os itens apontados pelo exercício contam como erro.
   const wrong = new Set(result.wrongItemIds);
   return items.map((item) => ({ ...item, correct: !wrong.has(item.itemId) }));
-}
-
-function CloseIcon() {
-  return (
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden="true">
-      <path d="M6 6l12 12M18 6 6 18" />
-    </svg>
-  );
 }
 
 export default function BlockPlayer({
@@ -71,6 +80,16 @@ export default function BlockPlayer({
   const playIdRef = useRef(0);
   const [newBlockTick, setNewBlockTick] = useState(0);
   const initialOnlyRef = useRef(onlyItemIds);
+  const [gain, setGain] = useState<Gain | null>(null);
+  const gainTimerRef = useRef<number | null>(null);
+  const gainKeyRef = useRef(0);
+
+  useEffect(
+    () => () => {
+      if (gainTimerRef.current !== null) window.clearTimeout(gainTimerRef.current);
+    },
+    [],
+  );
 
   useEffect(() => {
     const only = newBlockTick === 0 ? initialOnlyRef.current : undefined;
@@ -80,7 +99,13 @@ export default function BlockPlayer({
       onlyItemIds: only,
     });
     playIdRef.current += 1;
-    setPlay({ id: playIdRef.current, session: createBlockSession(exercises), startedAt: performance.now() });
+    setPlay({
+      id: playIdRef.current,
+      session: createBlockSession(exercises),
+      startedAt: performance.now(),
+      endedAt: null,
+    });
+    setGain(null);
   }, [curriculum, beltSlug, categoryId, newBlockTick]);
 
   const cards = useMemo(() => buildCardCatalog(curriculum, beltSlug), [curriculum, beltSlug]);
@@ -95,6 +120,28 @@ export default function BlockPlayer({
   const exercise = session ? currentExercise(session) : null;
   const summary = session ? getBlockSummary(session) : null;
   const finished = session !== null && summary !== null && summary.finished && session.queue.length > 0;
+
+  const progress = session ? blockProgress(session) : { cleared: 0, total: 0, ratio: 0 };
+
+  // Combo (acertos seguidos), maior combo e cartas distintas acertadas, tudo derivado das respostas.
+  const stats = useMemo(() => {
+    let combo = 0;
+    let best = 0;
+    const got = new Set<string>();
+    for (const answer of session?.answers ?? []) {
+      if (answer.correct) {
+        combo += 1;
+        best = Math.max(best, combo);
+      } else {
+        combo = 0;
+      }
+      for (const item of answer.items) {
+        if (!itemWasWrong(answer, item)) got.add(item.itemId);
+      }
+    }
+    return { combo, best, got };
+  }, [session]);
+  const freshCards = exercise ? exerciseItemIds(exercise).filter((id) => !stats.got.has(id)).length : 0;
 
   // Envia o relatório uma única vez, sem bloquear a tela e ignorando falhas.
   const finishedPlayId = finished && play ? play.id : null;
@@ -149,6 +196,18 @@ export default function BlockPlayer({
     return list;
   }, [session, finished, curriculum, beltSlug]);
 
+  const handleCorrect = useCallback((anchor: HTMLElement) => {
+    const rect = anchor.getBoundingClientRect();
+    const nextCombo = stats.combo + 1;
+    const fresh = freshCards;
+    const text =
+      nextCombo >= 3 ? `Combo x ${nextCombo}` : fresh > 0 ? `+${fresh} carta${fresh > 1 ? "s" : ""}` : "Certo";
+    gainKeyRef.current += 1;
+    setGain({ key: gainKeyRef.current, text, left: rect.left + rect.width / 2, top: rect.top });
+    if (gainTimerRef.current !== null) window.clearTimeout(gainTimerRef.current);
+    gainTimerRef.current = window.setTimeout(() => setGain(null), GAIN_MS);
+  }, [stats.combo, freshCards]);
+
   const handleAnswer = useCallback(
     (result: ExerciseResult) => {
       setPlay((prev) => {
@@ -163,94 +222,82 @@ export default function BlockPlayer({
           correct: result.correct,
           responseMs: result.responseMs,
         };
-        return { ...prev, session: answerBlockExercise(prev.session, answer) };
+        const next = answerBlockExercise(prev.session, answer);
+        const done = next.position >= next.queue.length;
+        return { ...prev, session: next, endedAt: done ? performance.now() : prev.endedAt };
       });
     },
     [],
   );
 
-  const shell = "fixed inset-0 z-[60] overflow-y-auto bg-paper";
-
   if (!play || !session) {
     return (
-      <div ref={focusOnMount} tabIndex={-1} className={`${shell} outline-none`} aria-busy="true">
-        <p role="status" className="px-6 pt-32 text-center font-sans text-base text-muted">
+      <GameShell label="Treino">
+        <p role="status" className="px-6 pt-32 text-center font-sans text-base text-white/80">
           Preparando o bloco...
         </p>
-      </div>
+      </GameShell>
     );
   }
 
   if (session.queue.length === 0) {
     return (
-      <div ref={focusOnMount} tabIndex={-1} className={`${shell} outline-none`}>
+      <GameShell label="Treino">
         <div className="mx-auto max-w-[640px] px-6 pt-32">
-          <p className="font-sans text-base text-ink">
+          <p className="font-sans text-base text-white">
             Esta categoria ainda não tem itens suficientes para treinar nesta faixa.
           </p>
-          <button
-            type="button"
-            onClick={onExit}
-            className="mt-6 inline-flex min-h-[44px] items-center rounded-xl bg-navy-deep px-5 py-3 font-sans text-sm font-semibold text-paper"
-          >
+          <GameButton variant="play" onClick={onExit} className="mt-6">
             Voltar
-          </button>
+          </GameButton>
         </div>
-      </div>
+      </GameShell>
     );
   }
 
   if (finished && summary) {
+    const gotCards = [...stats.got]
+      .map((id) => cards.get(id))
+      .filter((card): card is StudyCardInfo => card !== undefined);
     return (
-      <div className={shell}>
+      <GameShell label="Fim do bloco">
         <BlockSummary
           categoryName={categoryName}
           beltName={beltName}
-          total={summary.total}
-          firstTryCorrect={summary.firstTryCorrect}
-          redone={summary.redone}
+          cards={gotCards}
+          elapsedMs={Math.max(0, (play.endedAt ?? play.startedAt) - play.startedAt)}
+          bestCombo={stats.best}
           weakItems={weakItems}
           onNewBlock={() => setNewBlockTick((tick) => tick + 1)}
           onStartTest={onStartTest}
+          onExit={onExit}
         />
-      </div>
+      </GameShell>
     );
   }
 
   return (
-    <div className="fixed inset-0 z-[60] flex flex-col bg-navy-deep text-white">
-      <div className="bg-navy-deep text-paper">
-        <div className="mx-auto flex max-w-[640px] items-center justify-between gap-3 px-3 py-2">
-          <button
-            type="button"
-            onClick={onExit}
-            aria-label="Sair do bloco"
-            className="inline-flex h-11 w-11 items-center justify-center rounded-full text-paper hover:bg-white/10"
-          >
-            <CloseIcon />
-          </button>
-          <span className="truncate font-sans text-[12px] font-semibold uppercase tracking-[0.18em]">
-            {categoryName}
-          </span>
-          <span className="min-w-[56px] text-right font-sans text-[13px] tabular-nums text-white/80">
-            {session.position + 1} de {session.queue.length}
-          </span>
-        </div>
-        <StudyProgressBar current={session.position} total={session.queue.length} />
-      </div>
-      <div className="flex-1 overflow-y-auto">
-        <div className="mx-auto h-full">
-          {exercise ? (
-            <ExerciseRenderer
-              exercise={exercise}
-              feedbackMode="immediate"
-              onAnswer={handleAnswer}
-              cards={cards}
-              counter={`${session.position + 1} / ${session.queue.length}`}
-            />
-          ) : null}
-        </div>
-      </div>
-    </div>
+    <GameShell label={`Treino: ${categoryName}`}>
+      <GameHud progress={progress.ratio} onExit={onExit} combo={stats.combo} />
+      {exercise ? (
+        <ExerciseRenderer
+          exercise={exercise}
+          feedbackMode="immediate"
+          onAnswer={handleAnswer}
+          onCorrect={handleCorrect}
+          cards={cards}
+          counter={`${Math.min(progress.cleared + 1, progress.total)} / ${progress.total}`}
+        />
+      ) : null}
+      <CardTray total={progress.total} filled={stats.got.size} />
+      {gain ? (
+        <FloatingGain
+          key={gain.key}
+          text={gain.text}
+          style={{ left: gain.left, top: gain.top }}
+          className="-ml-16 w-32 whitespace-nowrap text-center"
+        />
+      ) : null}
+    </GameShell>
   );
 }
