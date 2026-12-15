@@ -6,6 +6,7 @@ import type { StudyCardInfo } from "@/lib/graduation/study-cards";
 import { FeedbackSheet } from "./game/FeedbackSheet";
 import { GameButton, type GameButtonState } from "./game/GameButton";
 import { GameIcon } from "./game/GameIcons";
+import { CleanYouTube } from "./game/CleanYouTube";
 import { isPlaceholderThumb } from "./game/InlineVideo";
 import { QuestionCard } from "./game/QuestionCard";
 import { vibrate } from "./game/haptics";
@@ -256,12 +257,9 @@ function PickCard({
       </button>
       {videoId ? (
         playing ? (
-          <iframe
-            src={`https://www.youtube-nocookie.com/embed/${encodeURIComponent(videoId)}?rel=0&autoplay=1&mute=1&playsinline=1`}
-            title={`Vídeo da ${label}`}
-            allow="autoplay; encrypted-media; picture-in-picture"
-            className="absolute inset-x-2.5 top-2.5 bottom-11 w-[calc(100%-20px)] rounded-xl border-0 bg-navy-deep"
-          />
+          <div className="absolute inset-x-2.5 top-2.5 bottom-11 overflow-hidden rounded-xl">
+            <CleanYouTube videoId={videoId} title={`Vídeo da ${label}`} />
+          </div>
         ) : (
           <button
             type="button"

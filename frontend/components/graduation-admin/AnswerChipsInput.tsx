@@ -25,12 +25,20 @@ export function AnswerChipsInput({
   ordered = true,
 }: AnswerChipsInputProps) {
   const [draft, setDraft] = useState("");
+  const [editingIndex, setEditingIndex] = useState<number | null>(null);
+  const [editDraft, setEditDraft] = useState("");
   const full = value.length >= MAX_ANSWER_CHIPS;
+
+  /** Na sequência o número já aparece na caixinha; tira "1." ou "1)" digitado/colado no começo. */
+  function clean(entry: string): string {
+    const text = ordered ? entry.trim().replace(/^\d{1,2}\s*[.)º°-]\s*/, "") : entry;
+    return text.trim().slice(0, MAX_ANSWER_CHIP_LENGTH);
+  }
 
   function add(raw: string[]) {
     const next = [...value];
     for (const entry of raw) {
-      const text = entry.trim().slice(0, MAX_ANSWER_CHIP_LENGTH);
+      const text = clean(entry);
       if (text === "" || next.length >= MAX_ANSWER_CHIPS) continue;
       next.push(text);
     }
@@ -61,6 +69,30 @@ export function AnswerChipsInput({
     add(text.split(/\r?\n/));
   }
 
+  function startEdit(index: number) {
+    setEditingIndex(index);
+    setEditDraft(value[index] ?? "");
+  }
+
+  function commitEdit() {
+    if (editingIndex === null) return;
+    const text = clean(editDraft);
+    if (text !== "" && text !== value[editingIndex]) {
+      onChange(value.map((entry, i) => (i === editingIndex ? text : entry)));
+    }
+    setEditingIndex(null);
+  }
+
+  function handleEditKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      commitEdit();
+    } else if (event.key === "Escape") {
+      event.preventDefault();
+      setEditingIndex(null);
+    }
+  }
+
   function move(index: number, delta: -1 | 1) {
     const target = index + delta;
     if (target < 0 || target >= value.length) return;
@@ -89,8 +121,42 @@ export function AnswerChipsInput({
                   {index + 1}.
                 </span>
               ) : null}
-              <span className="min-w-0 break-words">{entry}</span>
+              {editingIndex === index ? (
+                <input
+                  type="text"
+                  autoFocus
+                  value={editDraft}
+                  maxLength={MAX_ANSWER_CHIP_LENGTH}
+                  onChange={(event) => setEditDraft(event.target.value)}
+                  onKeyDown={handleEditKeyDown}
+                  onBlur={commitEdit}
+                  aria-label={`Editar item ${index + 1}`}
+                  className="min-w-[12rem] rounded-md border border-navy-deep/30 bg-white px-1.5 py-0.5 font-sans text-sm text-navy-deep outline-none focus:border-navy-deep"
+                  style={{ width: `${Math.min(Math.max(editDraft.length, 12), 60)}ch` }}
+                />
+              ) : (
+                <button
+                  type="button"
+                  disabled={disabled}
+                  onClick={() => startEdit(index)}
+                  title="Clique para editar"
+                  className="min-w-0 break-words rounded-md px-0.5 text-left hover:bg-navy-deep/5 disabled:hover:bg-transparent"
+                >
+                  {entry}
+                </button>
+              )}
               <span className="ml-0.5 flex items-center">
+                {editingIndex !== index ? (
+                  <button
+                    type="button"
+                    className={chipButton}
+                    disabled={disabled}
+                    onClick={() => startEdit(index)}
+                    aria-label={`Editar "${entry}"`}
+                  >
+                    ✎
+                  </button>
+                ) : null}
                 {ordered ? (
                   <>
                     <button

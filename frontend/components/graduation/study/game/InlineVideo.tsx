@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type SyntheticEvent } from "react";
+import { CleanYouTube } from "./CleanYouTube";
 import { GameIcon } from "./GameIcons";
 
 /**
@@ -20,13 +21,7 @@ export function InlineVideo({ videoId, title = "Vídeo da técnica", className =
   return (
     <div className={`relative aspect-video w-full overflow-hidden rounded-2xl bg-navy-deep ${className}`.trim()}>
       {playing ? (
-        <iframe
-          src={`https://www.youtube-nocookie.com/embed/${id}?rel=0&autoplay=1&mute=1&playsinline=1`}
-          title={title}
-          allow="autoplay; encrypted-media; picture-in-picture"
-          allowFullScreen
-          className="absolute inset-0 size-full border-0"
-        />
+        <CleanYouTube videoId={videoId} title={title} />
       ) : (
         <>
           {!thumbFailed ? (
