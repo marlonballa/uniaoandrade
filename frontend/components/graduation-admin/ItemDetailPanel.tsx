@@ -2,6 +2,7 @@
 
 import {
   useCallback,
+  useEffect,
   useMemo,
   useRef,
   useState,
@@ -152,6 +153,7 @@ const STYLE_FOR_TYPE: Partial<Record<ItemAnswerType, CategoryAnswerStyle>> = {
   translation: "name-meaning",
   answer: "question-answer",
   list: "question-answer",
+  set: "question-answer",
   goal: "exercise-goal",
 };
 
@@ -202,12 +204,21 @@ function ItemDetailForm({
   const [imageError, setImageError] = useState("");
   const [saveError, setSaveError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  /** Instante do último salvamento bem-sucedido: mostra "Salvo" junto do botão por alguns segundos. */
+  const [savedAt, setSavedAt] = useState<number | null>(null);
   const [isUploadingImage, setIsUploadingImage] = useState(false);
   const [videoPreviewOpen, setVideoPreviewOpen] = useState(false);
   const [imagePreviewOpen, setImagePreviewOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const formBusy = isSaving || isSubmitting || isUploadingImage;
+  const justSaved = savedAt !== null;
+
+  useEffect(() => {
+    if (savedAt === null) return;
+    const timer = setTimeout(() => setSavedAt(null), 2200);
+    return () => clearTimeout(timer);
+  }, [savedAt]);
 
   const sortedBelts = useMemo(
     () => [...belts].sort((left, right) => left.order - right.order),
@@ -270,7 +281,7 @@ function ItemDetailForm({
       : answerType === "translation" || answerType === "answer"
         ? subtitle.trim()
         : "";
-  const draftAnswerItems = answerType === "list" ? answerItems : [];
+  const draftAnswerItems = answerType === "list" || answerType === "set" ? answerItems : [];
   // Categoria com estilo fixo diferente do tipo do item: o treino segue a categoria.
   const styleConflict =
     answerStyle !== "auto" &&
@@ -360,7 +371,9 @@ function ItemDetailForm({
         setImageAlt(validatedImageAlt ?? "");
         setImageError("");
         setSaveError("");
+        setSavedAt(Date.now());
       } else {
+        setSavedAt(null);
         setSaveError(result.error);
       }
     } catch (error) {
@@ -554,7 +567,17 @@ function ItemDetailForm({
         </span>
       </div>
 
-      <form onSubmit={handleSubmit} className="mt-4 space-y-4">
+      <form
+        onSubmit={handleSubmit}
+        aria-busy={formBusy}
+        className={`-mx-2 mt-2 space-y-4 rounded-2xl px-2 py-2 transition-[background-color,box-shadow] duration-500 ${
+          isSubmitting || isSaving
+            ? "bg-navy-light/5 shadow-[0_0_0_2px_var(--navy-light)]"
+            : justSaved
+              ? "bg-emerald-50 shadow-[0_0_0_2px_#10b981]"
+              : "shadow-[0_0_0_0_transparent]"
+        }`}
+      >
         <div>
           <label
             htmlFor="item-detail-title"
@@ -678,13 +701,13 @@ function ItemDetailForm({
             </div>
           ) : null}
 
-          {answerType === "list" ? (
+          {answerType === "list" || answerType === "set" ? (
             <div className="mt-3">
               <label
                 htmlFor="item-detail-answer-items"
                 className="block font-sans text-xs font-semibold text-ink"
               >
-                Opções da resposta, na ordem certa
+                {answerType === "list" ? "Itens da sequência, na ordem certa" : "Itens da lista (a ordem não importa)"}
               </label>
               <div className="mt-1.5">
                 <AnswerChipsInput
@@ -696,11 +719,13 @@ function ItemDetailForm({
                   }}
                   disabled={formBusy}
                   inputClassName={inputClass}
+                  ordered={answerType === "list"}
                 />
               </div>
               <p className="mt-1 font-sans text-[11px] text-muted">
-                Para o juramento, os princípios e listas parecidas. No treino viram perguntas de
-                &quot;o que vem depois&quot;, &quot;qual não faz parte&quot; e &quot;coloque na ordem&quot;.
+                {answerType === "list"
+                  ? "Para o juramento e o que tem ordem certa. No treino viram perguntas de \"o que vem depois\", \"qual não faz parte\" e \"coloque na ordem\"."
+                  : "Para itens sem ordem certa, como as partes do pé usadas nos chutes. No treino viram perguntas de \"qual faz parte\" e \"qual não faz parte\"."}
               </p>
             </div>
           ) : null}
@@ -1103,10 +1128,27 @@ function ItemDetailForm({
             Boolean(videoValidationError) ||
             extraVideosInvalid
           }
-          className={buttonPrimary}
+          className={`${buttonPrimary} ${justSaved && !isDirty ? "bg-emerald-600! disabled:opacity-100!" : ""}`}
         >
-          {isSubmitting || isSaving ? "Salvando alterações..." : "Salvar alterações do item"}
+          {isSubmitting || isSaving ? (
+            <>
+              <span
+                aria-hidden="true"
+                className="size-4 animate-spin rounded-full border-2 border-paper/40 border-t-paper"
+              />
+              Salvando...
+            </>
+          ) : justSaved && !isDirty ? (
+            <>
+              <span aria-hidden="true">✓</span> Salvo
+            </>
+          ) : (
+            "Salvar alterações do item"
+          )}
         </button>
+        <p role="status" aria-live="polite" className="sr-only">
+          {isSubmitting || isSaving ? "Salvando alterações do item" : justSaved ? "Alterações do item salvas" : ""}
+        </p>
       </form>
 
       <div className="mt-5 border-t border-line pt-4">

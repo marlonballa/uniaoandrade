@@ -1199,3 +1199,31 @@ test("categoryContentKind: tipo de resposta escolhido no item manda no modo auto
     "question-answer",
   );
 });
+
+test("lista sem ordem: só 'faz parte' e 'não faz parte', sem ordem", () => {
+  const pes = ["Planta do pé", "Calcanhar", "Peito do pé", "Faca do pé"];
+  const c = makeStyled(
+    [{ id: "qa", cumulative: false }],
+    [
+      { cat: "qa", title: "Quais partes do pé usamos nos chutes?" },
+      { cat: "qa", title: "Qual o nome do estilo?", subtitle: "Kukkiwon" },
+      { cat: "qa", title: "Qual a cor da primeira faixa?", subtitle: "Branca" },
+      { cat: "qa", title: "Onde fica a sede?", subtitle: "Seul" },
+      { cat: "qa", title: "Como se chama o professor?", subtitle: "Kyosanim" },
+    ],
+  );
+  c.items[0].answerItems = pes;
+  c.items[0].answerType = "set";
+  const pool = buildStudyPool(c, "branca");
+  const variants = new Set();
+  for (let seed = 1; seed <= 40; seed += 1) {
+    const ex = buildSingleAnswerExercise("choice", pool[0], pool, createRng(seed));
+    assert.ok(ex);
+    variants.add(ex.variant);
+    const right = ex.options.find((o) => o.id === ex.correctOptionId).label;
+    if (ex.variant === "list-member") assert.ok(pes.includes(right));
+    else assert.ok(!pes.includes(right));
+  }
+  assert.deepEqual([...variants].sort(), ["list-intruder", "list-member"]);
+  assert.equal(buildOrderExercise(pool, "qa", createRng(1)), null);
+});

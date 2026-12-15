@@ -70,6 +70,11 @@ function partsOf(entry: StudyPoolEntry): string[] {
   return answerItemsOf(entry.item);
 }
 
+/** Lista sem ordem ("Lista" no Construtor): não gera "o que vem depois" nem "coloque na ordem". */
+function isUnorderedList(entry: StudyPoolEntry): boolean {
+  return entry.item.answerType === "set";
+}
+
 /** Item com resposta de vários itens (juramento, princípios...). */
 function isListEntry(entry: StudyPoolEntry): boolean {
   return partsOf(entry).length >= 2;
@@ -100,6 +105,26 @@ function buildListChoices(target: StudyPoolEntry, categoryEntries: StudyPoolEntr
   const title = titleOf(target);
   const builds: ChoiceBuild[] = [];
 
+  if (isUnorderedList(target)) {
+    // Sem ordem: "qual destes faz parte" (alternativas erradas vêm de outras respostas da categoria).
+    const member = parts[Math.floor(rng() * parts.length)];
+    const others = foreign.slice(0, needed);
+    if (others.length === needed) {
+      builds.push({
+        variant: "list-member",
+        prompt: `${title} Qual destes faz parte da resposta?`,
+        options: shuffleOptions(
+          [
+            { id: target.item.id, label: member, media: null },
+            ...others.map((label, index) => ({ id: `wrong:${index}`, label, media: null })),
+          ],
+          rng,
+        ),
+        correctOptionId: target.item.id,
+      });
+    }
+  }
+
   const at = Math.floor(rng() * (parts.length - 1));
   const correct = parts[at + 1];
   const used = new Set([normalizeLabel(parts[at]), normalizeLabel(correct)]);
@@ -111,7 +136,7 @@ function buildListChoices(target: StudyPoolEntry, categoryEntries: StudyPoolEntr
     used.add(key);
     wrong.push(label);
   }
-  if (wrong.length === needed) {
+  if (wrong.length === needed && !isUnorderedList(target)) {
     builds.push({
       variant: "list-next",
       prompt: `${title} O que vem depois de ${quoted(parts[at])}?`,
@@ -607,7 +632,9 @@ const LIST_WINDOW = 5;
 
 /** Monta na ordem as partes de uma resposta de vários itens (ex.: o juramento). */
 function buildListOrderExercise(entries: StudyPoolEntry[], categoryId: string, rng: Rng): OrderExercise | null {
-  const lists = entries.filter((entry) => new Set(partsOf(entry).map(normalizeLabel)).size >= 3);
+  const lists = entries.filter(
+    (entry) => !isUnorderedList(entry) && new Set(partsOf(entry).map(normalizeLabel)).size >= 3,
+  );
   if (lists.length === 0) return null;
   const target = lists[Math.floor(rng() * lists.length)];
   const parts = partsOf(target);

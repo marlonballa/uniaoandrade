@@ -11,10 +11,19 @@ type AnswerChipsInputProps = {
   onChange: (next: string[]) => void;
   disabled?: boolean;
   inputClassName: string;
+  /** Sequência: numera e permite reordenar. Lista sem ordem: só adicionar e remover. */
+  ordered?: boolean;
 };
 
 /** Digita uma opção, Enter (ou "Adicionar") e ela vira uma caixinha. A ordem das caixinhas é a ordem da resposta. */
-export function AnswerChipsInput({ id, value, onChange, disabled = false, inputClassName }: AnswerChipsInputProps) {
+export function AnswerChipsInput({
+  id,
+  value,
+  onChange,
+  disabled = false,
+  inputClassName,
+  ordered = true,
+}: AnswerChipsInputProps) {
   const [draft, setDraft] = useState("");
   const full = value.length >= MAX_ANSWER_CHIPS;
 
@@ -66,33 +75,44 @@ export function AnswerChipsInput({ id, value, onChange, disabled = false, inputC
   return (
     <div>
       {value.length > 0 ? (
-        <ol className="mb-2 flex flex-wrap gap-1.5" aria-label="Opções da resposta">
+        <ol
+          className="mb-2 flex flex-wrap gap-1.5"
+          aria-label="Itens da resposta"
+        >
           {value.map((entry, index) => (
             <li
               key={`${index}-${entry}`}
               className="inline-flex max-w-full items-center gap-1 rounded-lg border border-navy-deep/20 bg-white py-1 pl-2 pr-1 font-sans text-sm text-navy-deep shadow-sm"
             >
-              <span className="font-semibold tabular-nums text-muted">{index + 1}.</span>
+              {ordered ? (
+                <span className="font-semibold tabular-nums text-muted">
+                  {index + 1}.
+                </span>
+              ) : null}
               <span className="min-w-0 break-words">{entry}</span>
               <span className="ml-0.5 flex items-center">
-                <button
-                  type="button"
-                  className={chipButton}
-                  disabled={disabled || index === 0}
-                  onClick={() => move(index, -1)}
-                  aria-label={`Mover "${entry}" para antes`}
-                >
-                  ‹
-                </button>
-                <button
-                  type="button"
-                  className={chipButton}
-                  disabled={disabled || index === value.length - 1}
-                  onClick={() => move(index, 1)}
-                  aria-label={`Mover "${entry}" para depois`}
-                >
-                  ›
-                </button>
+                {ordered ? (
+                  <>
+                    <button
+                      type="button"
+                      className={chipButton}
+                      disabled={disabled || index === 0}
+                      onClick={() => move(index, -1)}
+                      aria-label={`Mover "${entry}" para antes`}
+                    >
+                      ‹
+                    </button>
+                    <button
+                      type="button"
+                      className={chipButton}
+                      disabled={disabled || index === value.length - 1}
+                      onClick={() => move(index, 1)}
+                      aria-label={`Mover "${entry}" para depois`}
+                    >
+                      ›
+                    </button>
+                  </>
+                ) : null}
                 <button
                   type="button"
                   className={`${chipButton} hover:bg-red/10 hover:text-red-deep`}
@@ -117,7 +137,11 @@ export function AnswerChipsInput({ id, value, onChange, disabled = false, inputC
           onChange={(event) => setDraft(event.target.value)}
           onKeyDown={handleKeyDown}
           onPaste={handlePaste}
-          placeholder={full ? `Limite de ${MAX_ANSWER_CHIPS} opções` : "Digite uma opção e tecle Enter"}
+          placeholder={
+            full
+              ? `Limite de ${MAX_ANSWER_CHIPS} opções`
+              : "Digite uma opção e tecle Enter"
+          }
           className={`${inputClassName} min-w-0 flex-1`}
         />
         <button

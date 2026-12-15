@@ -592,7 +592,7 @@ export default function GraduationAdminClient({
       const notice =
         movedBelt && patch.beltSlug
           ? `Movimento atualizado e movido para ${destinationBelt?.name ?? patch.beltSlug}.`
-          : "Alterações do movimento salvas no banco de dados.";
+          : ""; // O próprio painel do item mostra "Salvando..." e "Salvo".
 
       const result = await executeDatabaseAction(
         { type: "update-item", itemId, patch },
@@ -627,7 +627,7 @@ export default function GraduationAdminClient({
         return saved;
       }
 
-      return commitCurriculum(next, "Alterações do movimento salvas neste navegador.", {
+      return commitCurriculum(next, "", {
         showTopError: false,
       });
     } catch (error) {

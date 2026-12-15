@@ -58,7 +58,7 @@ export type GraduationItem = {
 };
 
 /** Tipo de resposta do item: o que o subtítulo (ou a lista) significa. */
-export type ItemAnswerType = "none" | "translation" | "answer" | "goal" | "list";
+export type ItemAnswerType = "none" | "translation" | "answer" | "goal" | "list" | "set";
 
 export type GraduationCurriculum = {
   schemaVersion: 1;
