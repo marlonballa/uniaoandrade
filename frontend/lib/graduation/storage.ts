@@ -1,3 +1,4 @@
+import { isCategoryAnswerStyle } from "./answer-style";
 import {
   GRADUATION_STORAGE_KEY,
   MAX_LOCAL_IMAGE_BYTES,
@@ -45,7 +46,8 @@ function isValidCategory(value: unknown): value is GraduationCategory {
     typeof value.order === "number" &&
     Number.isFinite(value.order) &&
     typeof value.visible === "boolean" &&
-    (value.cumulative === undefined || typeof value.cumulative === "boolean")
+    (value.cumulative === undefined || typeof value.cumulative === "boolean") &&
+    (value.answerStyle === undefined || isCategoryAnswerStyle(value.answerStyle))
   );
 }
 
@@ -77,6 +79,9 @@ function isValidItem(value: unknown): value is GraduationItem {
     (value.extraVideoIds === undefined ||
       (Array.isArray(value.extraVideoIds) &&
         value.extraVideoIds.every((id) => typeof id === "string"))) &&
+    (value.answerItems === undefined ||
+      (Array.isArray(value.answerItems) &&
+        value.answerItems.every((entry) => typeof entry === "string"))) &&
     isNullableString(value.imageUrl) &&
     isNullableString(value.imageAlt) &&
     typeof value.order === "number" &&

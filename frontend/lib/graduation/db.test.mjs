@@ -249,7 +249,7 @@ function createInMemoryNeonMock(options = {}) {
     }
 
     if (upper.startsWith("INSERT INTO PUBLIC.GRADUATION_CATEGORIES")) {
-      const [id, slug, name, description, sort_order, visible, cumulative] = values;
+      const [id, slug, name, description, sort_order, visible, cumulative, answer_style] = values;
       if (!Number.isInteger(sort_order) || sort_order < 0) {
         throw createPgError("23514", "graduation_categories_sort_order_check violated");
       }
@@ -268,6 +268,7 @@ function createInMemoryNeonMock(options = {}) {
         sort_order,
         visible: Boolean(visible),
         cumulative: cumulative === undefined ? true : Boolean(cumulative),
+        answer_style: answer_style ?? "auto",
       });
       return [];
     }
@@ -288,6 +289,7 @@ function createInMemoryNeonMock(options = {}) {
         archived_at,
         original_order,
         extra_video_ids,
+        answer_items,
       ] = values;
 
       if (!Number.isInteger(sort_order) || sort_order < 0) {
@@ -337,12 +339,13 @@ function createInMemoryNeonMock(options = {}) {
         archived_at,
         original_order,
         extra_video_ids: extra_video_ids ?? [],
+        answer_items: answer_items ?? [],
       });
       return [];
     }
 
     if (upper.startsWith("UPDATE PUBLIC.GRADUATION_CATEGORIES SET SLUG =")) {
-      const [slug, name, description, visible, cumulative, id] = values;
+      const [slug, name, description, visible, cumulative, answer_style, id] = values;
       const existing = state.categories.get(id);
       if (existing) {
         state.categories.set(id, {
@@ -352,6 +355,7 @@ function createInMemoryNeonMock(options = {}) {
           description,
           visible: Boolean(visible),
           cumulative: Boolean(cumulative),
+          answer_style,
         });
       }
       return [];
@@ -396,6 +400,7 @@ function createInMemoryNeonMock(options = {}) {
         image_alt,
         sort_order,
         extra_video_ids,
+        answer_items,
         id,
       ] = values;
       const existing = state.items.get(id);
@@ -412,6 +417,7 @@ function createInMemoryNeonMock(options = {}) {
           image_alt,
           sort_order,
           extra_video_ids,
+          answer_items,
         });
       }
       return [];
@@ -573,7 +579,7 @@ test("ensureSchemaAndSeed seeds empty DB atomically with pg_advisory_xact_lock(7
 
   await repo.ensureSchemaAndSeed();
 
-  assert.equal(mock.state.ddlStatements.length, 8);
+  assert.equal(mock.state.ddlStatements.length, 9);
   assert.equal(mock.state.transactions.length, 1);
 
   const seedTx = mock.state.transactions[0];
@@ -1010,4 +1016,19 @@ test("db persists category cumulative flag and migrates existing DB without cumu
     patch: { cumulative: true },
   });
   assert.equal(afterToggle.categories.find((c) => c.id === created.id)?.cumulative, true);
+  assert.equal(afterToggle.categories.find((c) => c.id === created.id)?.answerStyle, "auto");
+
+  const afterStyle = await repo.executeAction({
+    type: "update-category",
+    categoryId: created.id,
+    patch: { answerStyle: "exercise-goal" },
+  });
+  const styled = afterStyle.categories.find((c) => c.id === created.id);
+  assert.equal(styled?.answerStyle, "exercise-goal");
+  assert.equal(styled?.cumulative, true);
+
+  await assert.rejects(
+    repo.executeAction({ type: "update-category", categoryId: created.id, patch: { answerStyle: "qualquer" } }),
+    /Estilo de resposta/,
+  );
 });

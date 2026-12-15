@@ -8,7 +8,17 @@ import {
   type DragEvent,
   type FormEvent,
 } from "react";
-import type { GraduationCategory, GraduationCurriculum } from "@/lib/graduation/types";
+import type {
+  CategoryAnswerStyle,
+  GraduationCategory,
+  GraduationCurriculum,
+} from "@/lib/graduation/types";
+import {
+  CATEGORY_ANSWER_STYLE_COPY,
+  categoryAnswerStyleOf,
+  categoryContentKind,
+} from "@/lib/graduation/answer-style";
+import AnswerStylePicker from "./AnswerStylePicker";
 import CategoryRuleLegend from "@/components/graduation/CategoryRuleLegend";
 import {
   getCategoryRuleTheme,
@@ -24,10 +34,17 @@ type CategoryManagerTabProps = {
     description: string;
     visible: boolean;
     cumulative: boolean;
+    answerStyle: CategoryAnswerStyle;
   }) => boolean | Promise<boolean>;
   onUpdateCategory: (
     categoryId: string,
-    patch: { name?: string; description?: string; visible?: boolean; cumulative?: boolean },
+    patch: {
+      name?: string;
+      description?: string;
+      visible?: boolean;
+      cumulative?: boolean;
+      answerStyle?: CategoryAnswerStyle;
+    },
   ) => boolean | Promise<boolean>;
   onReorderCategory: (categoryId: string, direction: -1 | 1) => void;
   onMoveCategoryToIndex: (categoryId: string, targetIndex: number) => void;
@@ -115,11 +132,13 @@ export default function CategoryManagerTab({
   const [newDescription, setNewDescription] = useState("");
   const [newVisible, setNewVisible] = useState(true);
   const [newCumulative, setNewCumulative] = useState(true);
+  const [newAnswerStyle, setNewAnswerStyle] = useState<CategoryAnswerStyle>("auto");
 
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editName, setEditName] = useState("");
   const [editDescription, setEditDescription] = useState("");
   const [editCumulative, setEditCumulative] = useState(true);
+  const [editAnswerStyle, setEditAnswerStyle] = useState<CategoryAnswerStyle>("auto");
 
   const [draggedId, setDraggedId] = useState<string | null>(null);
   const [dragOverId, setDragOverId] = useState<string | null>(null);
@@ -146,6 +165,20 @@ export default function CategoryManagerTab({
     return counts;
   }, [curriculum.items]);
 
+  // O que o modo automático escolhe hoje para cada categoria, pelos itens ativos.
+  const detectedStyles = useMemo(() => {
+    const byCategory = new Map<string, { title: string; subtitle: string }[]>();
+    for (const item of curriculum.items) {
+      if (item.archivedAt !== null) continue;
+      const list = byCategory.get(item.categoryId) ?? [];
+      list.push(item);
+      byCategory.set(item.categoryId, list);
+    }
+    const result = new Map<string, ReturnType<typeof categoryContentKind>>();
+    for (const [categoryId, items] of byCategory) result.set(categoryId, categoryContentKind(items));
+    return result;
+  }, [curriculum.items]);
+
   useEffect(() => {
     const dialog = deleteDialogRef.current;
     if (!dialog) {
@@ -168,12 +201,14 @@ export default function CategoryManagerTab({
       description: newDescription,
       visible: newVisible,
       cumulative: newCumulative,
+      answerStyle: newAnswerStyle,
     });
     if (ok) {
       setNewName("");
       setNewDescription("");
       setNewVisible(true);
       setNewCumulative(true);
+      setNewAnswerStyle("auto");
     }
   }
 
@@ -185,6 +220,7 @@ export default function CategoryManagerTab({
     setEditName(category.name);
     setEditDescription(category.description);
     setEditCumulative(category.cumulative);
+    setEditAnswerStyle(categoryAnswerStyleOf(category));
     setDraggedId(null);
     setDragOverId(null);
   }
@@ -194,6 +230,7 @@ export default function CategoryManagerTab({
     setEditName("");
     setEditDescription("");
     setEditCumulative(true);
+    setEditAnswerStyle("auto");
   }
 
   async function handleEditSubmit(
@@ -208,6 +245,7 @@ export default function CategoryManagerTab({
       name: editName,
       description: editDescription,
       cumulative: editCumulative,
+      answerStyle: editAnswerStyle,
     });
     if (ok) {
       cancelEditing();
@@ -327,6 +365,13 @@ export default function CategoryManagerTab({
             idPrefix="create-category"
             value={newCumulative}
             onChange={setNewCumulative}
+            disabled={disabled}
+          />
+
+          <AnswerStylePicker
+            idPrefix="create-category"
+            value={newAnswerStyle}
+            onChange={setNewAnswerStyle}
             disabled={disabled}
           />
 
@@ -452,6 +497,14 @@ export default function CategoryManagerTab({
                         disabled={disabled}
                       />
 
+                      <AnswerStylePicker
+                        idPrefix={`edit-category-${category.id}`}
+                        value={editAnswerStyle}
+                        onChange={setEditAnswerStyle}
+                        detected={detectedStyles.get(category.id) ?? null}
+                        disabled={disabled}
+                      />
+
                       <div className="flex flex-wrap items-center gap-2">
                         <button
                           type="submit"
@@ -514,6 +567,13 @@ export default function CategoryManagerTab({
                                 "item arquivado",
                                 "itens arquivados",
                               )}
+                            </span>
+                            <span aria-hidden="true">·</span>
+                            <span>
+                              Treino: {CATEGORY_ANSWER_STYLE_COPY[categoryAnswerStyleOf(category)].label}
+                              {categoryAnswerStyleOf(category) === "auto" && detectedStyles.get(category.id)
+                                ? ` (${CATEGORY_ANSWER_STYLE_COPY[detectedStyles.get(category.id)!].label.toLowerCase()})`
+                                : ""}
                             </span>
                           </div>
 

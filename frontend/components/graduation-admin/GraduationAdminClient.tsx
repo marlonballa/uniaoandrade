@@ -1,5 +1,7 @@
 "use client";
 
+import { categoryAnswerStyleOf } from "@/lib/graduation/answer-style";
+
 import Link from "next/link";
 import {
   useCallback,
@@ -50,6 +52,7 @@ import {
 } from "@/lib/graduation/storage";
 import type {
   BeltSlug,
+  CategoryAnswerStyle,
   GraduationCurriculum,
   GraduationItem,
 } from "@/lib/graduation/types";
@@ -767,6 +770,7 @@ export default function GraduationAdminClient({
     description: string;
     visible: boolean;
     cumulative: boolean;
+    answerStyle: CategoryAnswerStyle;
   }): Promise<boolean> {
     if (persistenceMode === "database") {
       if (sessionExpiredRef.current || isSavingRef.current) {
@@ -781,6 +785,7 @@ export default function GraduationAdminClient({
             description: input.description,
             visible: input.visible,
             cumulative: input.cumulative,
+            answerStyle: input.answerStyle,
           },
           `Categoria "${preview.category.name}" criada.`,
         );
@@ -807,7 +812,13 @@ export default function GraduationAdminClient({
 
   async function handleUpdateCategory(
     categoryId: string,
-    patch: { name?: string; description?: string; visible?: boolean; cumulative?: boolean },
+    patch: {
+      name?: string;
+      description?: string;
+      visible?: boolean;
+      cumulative?: boolean;
+      answerStyle?: CategoryAnswerStyle;
+    },
   ): Promise<boolean> {
     if (persistenceMode === "database") {
       if (sessionExpiredRef.current || isSavingRef.current) {
@@ -1570,6 +1581,7 @@ export default function GraduationAdminClient({
                 item={effectiveSelectedItem}
                 belts={sortedBelts}
                 categoryName={effectiveCategory?.name ?? "Categoria"}
+                answerStyle={effectiveCategory ? categoryAnswerStyleOf(effectiveCategory) : "auto"}
                 persistenceMode={persistenceMode}
                 blobConfigured={isBlobConfigured}
                 isSaving={isSaving || sessionExpired}

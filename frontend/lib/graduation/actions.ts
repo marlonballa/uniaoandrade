@@ -17,7 +17,8 @@ import {
   updateItem,
   validatePersistedImageUrl,
 } from "./rules";
-import type { BeltSlug, GraduationCurriculum } from "./types";
+import { isCategoryAnswerStyle } from "./answer-style";
+import type { BeltSlug, CategoryAnswerStyle, GraduationCurriculum } from "./types";
 
 export type GraduationAdminAction =
   | {
@@ -26,11 +27,18 @@ export type GraduationAdminAction =
       description?: string;
       visible?: boolean;
       cumulative?: boolean;
+      answerStyle?: CategoryAnswerStyle;
     }
   | {
       type: "update-category";
       categoryId: string;
-      patch: { name?: string; description?: string; visible?: boolean; cumulative?: boolean };
+      patch: {
+        name?: string;
+        description?: string;
+        visible?: boolean;
+        cumulative?: boolean;
+        answerStyle?: CategoryAnswerStyle;
+      };
     }
   | { type: "reorder-category"; categoryId: string; direction: -1 | 1 }
   | { type: "move-category"; categoryId: string; targetIndex: number }
@@ -48,6 +56,7 @@ export type GraduationAdminAction =
       videoId?: string | null;
       videoTitle?: string | null;
       extraVideoIds?: string[];
+      answerItems?: string[];
       imageUrl?: string | null;
       imageAlt?: string | null;
     }
@@ -62,6 +71,7 @@ export type GraduationAdminAction =
         videoId?: string | null;
         videoTitle?: string | null;
         extraVideoIds?: string[];
+        answerItems?: string[];
         imageUrl?: string | null;
         imageAlt?: string | null;
       };
@@ -106,6 +116,16 @@ function optionalBoolean(value: unknown, message: string): boolean | undefined {
   }
   if (typeof value !== "boolean") {
     throw new GraduationValidationError(message);
+  }
+  return value;
+}
+
+function optionalAnswerStyle(value: unknown): CategoryAnswerStyle | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+  if (!isCategoryAnswerStyle(value)) {
+    throw new GraduationValidationError("Estilo de resposta da categoria inválido.");
   }
   return value;
 }
@@ -179,6 +199,7 @@ export function parseGraduationAdminAction(raw: unknown): GraduationAdminAction 
           payload.cumulative,
           "Configuração cumulativa da categoria inválida.",
         ),
+        answerStyle: optionalAnswerStyle(payload.answerStyle),
       };
     }
 
@@ -192,6 +213,7 @@ export function parseGraduationAdminAction(raw: unknown): GraduationAdminAction 
         description?: string;
         visible?: boolean;
         cumulative?: boolean;
+        answerStyle?: CategoryAnswerStyle;
       } = {};
       if (patchRaw.name !== undefined) {
         patch.name = requireNonEmptyString(patchRaw.name, "Informe o nome da categoria.");
@@ -213,6 +235,9 @@ export function parseGraduationAdminAction(raw: unknown): GraduationAdminAction 
           patchRaw.cumulative,
           "Configuração cumulativa da categoria inválida.",
         );
+      }
+      if (patchRaw.answerStyle !== undefined) {
+        patch.answerStyle = optionalAnswerStyle(patchRaw.answerStyle);
       }
       return {
         type: "update-category",
@@ -286,6 +311,7 @@ export function parseGraduationAdminAction(raw: unknown): GraduationAdminAction 
         videoId: optionalNullableString(payload.videoId, "Identificador do vídeo inválido."),
         videoTitle: optionalNullableString(payload.videoTitle, "Título do vídeo inválido."),
         extraVideoIds: optionalStringArray(payload.extraVideoIds),
+        answerItems: optionalStringArray(payload.answerItems),
         imageUrl: parseOptionalPersistedImageUrl(payload.imageUrl),
         imageAlt: optionalNullableString(payload.imageAlt, "Texto alternativo da imagem inválido."),
       };
@@ -304,6 +330,7 @@ export function parseGraduationAdminAction(raw: unknown): GraduationAdminAction 
         videoId?: string | null;
         videoTitle?: string | null;
         extraVideoIds?: string[];
+        answerItems?: string[];
         imageUrl?: string | null;
         imageAlt?: string | null;
       } = {};
@@ -340,6 +367,9 @@ export function parseGraduationAdminAction(raw: unknown): GraduationAdminAction 
       }
       if (patchRaw.extraVideoIds !== undefined) {
         patch.extraVideoIds = optionalStringArray(patchRaw.extraVideoIds);
+      }
+      if (patchRaw.answerItems !== undefined) {
+        patch.answerItems = optionalStringArray(patchRaw.answerItems);
       }
       if (patchRaw.imageUrl !== undefined) {
         patch.imageUrl = parseOptionalPersistedImageUrl(patchRaw.imageUrl);
@@ -412,6 +442,7 @@ export function applyGraduationAction(
         description: action.description,
         visible: action.visible,
         cumulative: action.cumulative,
+        answerStyle: action.answerStyle,
       }).curriculum;
 
     case "update-category":
@@ -448,6 +479,7 @@ export function applyGraduationAction(
         videoId: action.videoId,
         videoTitle: action.videoTitle,
         extraVideoIds: action.extraVideoIds,
+        answerItems: action.answerItems,
         imageUrl: action.imageUrl,
         imageAlt: action.imageAlt,
       }).curriculum;

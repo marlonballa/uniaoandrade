@@ -49,7 +49,7 @@ const GAIN_MS = 900;
 
 function exerciseItemIds(exercise: StudyExercise): string[] {
   if ("pairs" in exercise) return exercise.pairs.map((pair) => pair.itemId);
-  if ("steps" in exercise) return exercise.steps.map((step) => step.itemId);
+  if ("steps" in exercise) return [...new Set(exercise.steps.map((step) => step.itemId))];
   return [exercise.itemId];
 }
 
@@ -60,10 +60,12 @@ function answerItems(exercise: StudyExercise, result: ExerciseResult): StudyAnsw
       : "steps" in exercise
         ? exercise.steps.map((step) => ({ itemId: step.itemId, itemBeltSlug: step.itemBeltSlug }))
         : [{ itemId: exercise.itemId, itemBeltSlug: exercise.itemBeltSlug }];
-  if (!result.wrongItemIds) return items;
+  // Ordenar as partes de uma resposta repete o mesmo item em todos os passos.
+  const unique = items.filter((item, index) => items.findIndex((other) => other.itemId === item.itemId) === index);
+  if (!result.wrongItemIds) return unique;
   // Acerto por item: só os itens apontados pelo exercício contam como erro.
   const wrong = new Set(result.wrongItemIds);
-  return items.map((item) => ({ ...item, correct: !wrong.has(item.itemId) }));
+  return unique.map((item) => ({ ...item, correct: !wrong.has(item.itemId) }));
 }
 
 export default function BlockPlayer({

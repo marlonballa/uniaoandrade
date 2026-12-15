@@ -115,7 +115,7 @@ export default function MatchExercise({
   function column(side: Side, order: number[]) {
     return (
       <div className="flex flex-col gap-2.5">
-        <p className="text-xs font-bold uppercase tracking-[0.14em] text-white/60">{side === "L" ? "Coreano" : "Português"}</p>
+        <p className="text-xs font-bold uppercase tracking-[0.14em] text-white/60">{side === "L" ? exercise.leftLabel : exercise.rightLabel}</p>
         {order.map((index) => {
           const state = stateOf(side, index);
           const isDone = done.has(index);

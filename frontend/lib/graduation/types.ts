@@ -13,6 +13,16 @@ export type GraduationBelt = {
   isCustomDan: boolean;
 };
 
+/**
+ * Como o treino gamificado lê os itens da categoria:
+ * - "auto": deduz pelo conteúdo cadastrado;
+ * - "name-meaning": título é o nome e subtítulo, a tradução/significado;
+ * - "question-answer": título é a pergunta e subtítulo, a resposta;
+ * - "exercise-goal": título é o exercício e subtítulo, a meta da faixa;
+ * - "study-only": fica só no Estudar, fora do treino.
+ */
+export type CategoryAnswerStyle = "auto" | "name-meaning" | "question-answer" | "exercise-goal" | "study-only";
+
 export type GraduationCategory = {
   id: string;
   slug: string;
@@ -21,6 +31,8 @@ export type GraduationCategory = {
   order: number;
   visible: boolean;
   cumulative: boolean;
+  /** Estilo de resposta no treino; ausente vale "auto". */
+  answerStyle?: CategoryAnswerStyle;
 };
 
 export type GraduationItem = {
@@ -34,6 +46,8 @@ export type GraduationItem = {
   videoTitle: string | null;
   /** Vídeos adicionais do item, além de `videoId` (o principal). */
   extraVideoIds?: string[];
+  /** Resposta com vários itens (ex.: juramento, princípios), na ordem certa. */
+  answerItems?: string[];
   imageUrl: string | null;
   imageAlt: string | null;
   order: number;
