@@ -46,6 +46,7 @@ export default function MemoryExercise({
   const [matched, setMatched] = useState<Set<number>>(new Set());
   const [wrongAttempts, setWrongAttempts] = useState(0);
   const [locked, setLocked] = useState(false);
+  const [mismatch, setMismatch] = useState(false);
   const [phase, setPhase] = useState<Phase>("playing");
   const resultRef = useRef<ExerciseResult | null>(null);
   // Trava síncrona: depois da resposta registrada, nenhum toque conta.
@@ -98,14 +99,19 @@ export default function MemoryExercise({
     } else {
       setWrongAttempts((value) => value + 1);
       setLocked(true);
+      setMismatch(true);
+      vibrate("wrong");
       later(() => {
         setOpen([]);
         setLocked(false);
+        setMismatch(false);
       }, FLIP_BACK_MS);
     }
   }
 
-  const status = `${matched.size} de ${exercise.pairs.length} pares encontrados`;
+  const status = mismatch
+    ? "Esse par não combina."
+    : `${matched.size} de ${exercise.pairs.length} pares encontrados`;
   const allPairs = exercise.pairs.map((pair) => `${pair.left} = ${pair.right}`).join(" · ");
 
   return (
@@ -122,6 +128,7 @@ export default function MemoryExercise({
           {cards.map((card, index) => {
             const isMatched = matched.has(card.pair);
             const faceUp = isMatched || open.includes(index);
+            const isWrong = mismatch && !isMatched && open.includes(index);
             return (
               <button
                 key={card.key}
@@ -144,8 +151,12 @@ export default function MemoryExercise({
                   </span>
                   <span
                     aria-hidden="true"
-                    className={`absolute inset-0 grid place-items-center overflow-hidden rounded-2xl border-[3px] bg-paper p-1.5 text-center text-[11px] font-bold leading-tight text-ink [backface-visibility:hidden] [transform:rotateY(180deg)] lg:text-[13px] ${
-                      isMatched ? "border-ok" : "border-gold"
+                    className={`absolute inset-0 grid place-items-center overflow-hidden rounded-2xl border-[3px] ${isWrong ? "bg-[color-mix(in_oklab,var(--red)_14%,var(--paper))]" : "bg-paper"} p-1.5 text-center text-[11px] font-bold leading-tight text-ink [backface-visibility:hidden] [transform:rotateY(180deg)] lg:text-[13px] ${
+                      isMatched
+                        ? "border-ok"
+                        : isWrong
+                          ? "border-red motion-safe:animate-[game-shake_0.35s]"
+                          : "border-gold"
                     }`}
                   >
                     <span className="break-words [hyphens:auto]">{card.text}</span>

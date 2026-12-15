@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import type { StudyMedia } from "@/lib/graduation/study-types";
+import { focusOnMount } from "../ExerciseShared";
 import { InlineVideo } from "./InlineVideo";
 
 export type QuestionCardProps = {
@@ -34,8 +35,26 @@ export function QuestionCard({ categoryName, counter, ask, title, media }: Quest
         <span className="min-w-0 truncate">{categoryName}</span>
         <span className="shrink-0 tabular-nums">{counter}</span>
       </p>
-      <p className="mt-2.5 text-[13px] text-muted lg:text-sm">{ask}</p>
-      {title ? <h2 className="mt-1 break-words font-display text-[22px] font-bold leading-tight lg:text-[28px]">{title}</h2> : null}
+      {title ? (
+        <>
+          <p className="mt-2.5 text-[13px] text-muted lg:text-sm">{ask}</p>
+          <h2
+            ref={focusOnMount}
+            tabIndex={-1}
+            className="mt-1 break-words font-display text-[22px] font-bold leading-tight outline-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-red lg:text-[28px]"
+          >
+            {title}
+          </h2>
+        </>
+      ) : (
+        <h2
+          ref={focusOnMount}
+          tabIndex={-1}
+          className="mt-2.5 break-words text-[13px] font-normal text-muted outline-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-red lg:text-sm"
+        >
+          {ask}
+        </h2>
+      )}
       {media?.kind === "image" ? <QuestionImage url={media.url} alt={media.alt} /> : null}
       {media?.kind === "video" ? <InlineVideo key={media.videoId} videoId={media.videoId} className="mt-3" /> : null}
     </section>

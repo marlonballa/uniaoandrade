@@ -229,8 +229,16 @@ function PickCard({
         className={`flex aspect-[3/4] w-full flex-col rounded-[18px] border-[3px] bg-paper p-2.5 text-left text-ink shadow-[0_6px_0_rgb(0_0_0/0.45)] transition-transform duration-75 active:translate-y-1 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-paper ${PICK_BORDER[state]}`}
       >
         <span className="relative block min-h-0 w-full flex-1 overflow-hidden rounded-xl bg-surface">{art}</span>
-        <span className="mt-1.5 flex items-center justify-between text-xs font-bold">
-          {label}
+        <span className="mt-1.5 flex min-h-6 items-center justify-between gap-2 text-xs font-bold">
+          <span className="flex items-center gap-1.5">
+            <kbd
+              aria-hidden="true"
+              className="hidden shrink-0 rounded-md border border-ink/20 px-1.5 py-0.5 font-sans text-[11px] font-bold opacity-70 lg:inline-block"
+            >
+              {index + 1}
+            </kbd>
+            {label}
+          </span>
           {state === "correct" ? <GameIcon name="check" className="size-4 text-ok-deep" /> : null}
           {state === "wrong" ? <GameIcon name="cross" className="size-4 text-red" /> : null}
         </span>
@@ -241,7 +249,7 @@ function PickCard({
             src={`https://www.youtube-nocookie.com/embed/${encodeURIComponent(videoId)}?rel=0&autoplay=1&mute=1&playsinline=1`}
             title={`Vídeo da ${label}`}
             allow="autoplay; encrypted-media; picture-in-picture"
-            className="absolute inset-x-2.5 top-2.5 bottom-9 w-[calc(100%-20px)] rounded-xl border-0 bg-navy-deep"
+            className="absolute inset-x-2.5 top-2.5 bottom-11 w-[calc(100%-20px)] rounded-xl border-0 bg-navy-deep"
           />
         ) : (
           <button
