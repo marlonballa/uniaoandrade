@@ -31,7 +31,6 @@ const DISPLAY_SEED = 7;
 
 // Estimativa honesta: tempo padrão médio de cerca de 15 s por carta.
 const SECONDS_PER_CARD = 15;
-const ROUND_MINUTES = Math.max(1, Math.round((BLOCK_SIZE * SECONDS_PER_CARD) / 60));
 
 type StudyHomeProps = {
   curriculum: GraduationCurriculum;
@@ -79,9 +78,24 @@ export default function StudyHome({
 
   const deckCards = useMemo(() => {
     const catalog = [...buildCardCatalog(curriculum, belt.slug).values()];
-    const withMedia = catalog.filter((card) => card.art.kind !== "icon");
-    const rest = catalog.filter((card) => card.art.kind === "icon");
-    return [...withMedia, ...rest].slice(0, 3);
+    const ordered = [
+      ...catalog.filter((card) => card.art.kind !== "icon"),
+      ...catalog.filter((card) => card.art.kind === "icon"),
+    ];
+    // Uma carta por categoria primeiro (com mídia na frente), depois completa com as demais.
+    const picked: typeof ordered = [];
+    const seen = new Set<string>();
+    for (const card of ordered) {
+      if (picked.length >= 3) break;
+      if (seen.has(card.categoryId)) continue;
+      seen.add(card.categoryId);
+      picked.push(card);
+    }
+    for (const card of ordered) {
+      if (picked.length >= 3) break;
+      if (!picked.includes(card)) picked.push(card);
+    }
+    return picked;
   }, [curriculum, belt.slug]);
   const categoryIndex = useMemo(() => {
     const map = new Map<string, number>();
@@ -93,6 +107,8 @@ export default function StudyHome({
     [curriculum.categories],
   );
   const stops = blocks.filter((block) => block.categoryId !== null);
+  const roundSize = Math.min(BLOCK_SIZE, pool.length);
+  const roundMinutes = Math.max(1, Math.round((roundSize * SECONDS_PER_CARD) / 60));
 
   const questionCount = assessment?.exercises.length ?? 0;
   const minutes = assessment ? Math.max(1, Math.round(assessment.standardMs / 60000)) : 0;
@@ -112,8 +128,8 @@ export default function StudyHome({
       : `${questionLabel} de ${testCategoryNames.length} categorias`;
 
   return (
-    <main className="min-h-screen bg-navy-deep font-sans text-white [background-image:radial-gradient(120%_70%_at_50%_-10%,var(--navy-light),transparent_60%)]">
-      <div className="mx-auto max-w-[1240px] px-5 pb-16 pt-24 lg:px-8 lg:pt-28">
+    <main className="bg-navy-deep font-sans text-white [background-image:radial-gradient(120%_70%_at_50%_-10%,var(--navy-light),transparent_60%)]">
+      <div className="mx-auto max-w-[1240px] px-5 pb-10 pt-24 lg:px-8 lg:pt-28">
         <div className="flex items-center justify-between gap-3">
           <span className="font-display text-[13px] font-bold uppercase tracking-[0.06em] text-white/85">
             Estudar para o exame
@@ -158,8 +174,7 @@ export default function StudyHome({
             <section className="flex flex-col items-center text-center lg:order-2">
               <div className="flex items-center gap-3.5 self-stretch rounded-[18px] border border-white/15 bg-white/7 px-3.5 py-3 text-left lg:max-w-[420px] lg:self-center">
                 <div
-                  role="img"
-                  aria-label="Progresso da faixa: 0%"
+                  aria-hidden="true"
                   className="grid size-16 shrink-0 place-items-center rounded-full [background:conic-gradient(var(--gold)_0_0%,rgb(255_255_255/0.13)_0)]"
                 >
                   <div className="grid size-[52px] place-items-center rounded-full bg-navy-deep">
@@ -178,13 +193,13 @@ export default function StudyHome({
               <CardDeck cards={deckCards} className="mt-5" />
 
               <p className="text-sm text-white/75">
-                Rodada rápida de {BLOCK_SIZE} cartas, cerca de {ROUND_MINUTES}{" "}
-                {ROUND_MINUTES === 1 ? "minuto" : "minutos"}
+                Rodada rápida de {roundSize} {roundSize === 1 ? "carta" : "cartas"}, cerca de {roundMinutes}{" "}
+                {roundMinutes === 1 ? "minuto" : "minutos"}
               </p>
               <GameButton
                 variant="play"
                 size="lg"
-                className="mt-3 lg:max-w-[420px]"
+                className="mt-3 uppercase lg:max-w-[420px]"
                 onClick={() => onStartBlock(null)}
               >
                 Treinar agora
