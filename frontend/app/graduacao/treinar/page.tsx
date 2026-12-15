@@ -15,7 +15,7 @@ export const metadata: Metadata = {
 };
 
 type PageProps = {
-  searchParams: Promise<{ faixa?: string }>;
+  searchParams: Promise<{ faixa?: string; categoria?: string; modo?: string }>;
 };
 
 export default async function TreinarPage({ searchParams }: PageProps) {
@@ -25,11 +25,18 @@ export default async function TreinarPage({ searchParams }: PageProps) {
     getPublicGraduationCurriculum(),
   ]);
   const initialBeltSlug = typeof params.faixa === "string" ? params.faixa : undefined;
+  const initialCategoryId = typeof params.categoria === "string" ? params.categoria : undefined;
+  const startWithTest = params.modo === "simulado";
 
   return (
     <>
       <Header />
-      <StudyApp curriculum={curriculum} initialBeltSlug={initialBeltSlug} />
+      <StudyApp
+        curriculum={curriculum}
+        initialBeltSlug={initialBeltSlug}
+        initialCategoryId={initialCategoryId}
+        startWithTest={startWithTest}
+      />
       <Footer />
     </>
   );
