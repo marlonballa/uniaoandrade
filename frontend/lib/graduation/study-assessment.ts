@@ -167,6 +167,27 @@ export function buildAssessment(
   return { exercises, standardMs: exercises.reduce((sum, exercise) => sum + exercise.standardMs, 0) };
 }
 
+/**
+ * Curvas que separam os grupos, como na ficha do Kumon: quanto mais tempo, mais acertos são
+ * necessários para ficar no mesmo grupo. `timeRatio` = tempo gasto / tempo padrão do desafio.
+ * Cada curva começa num patamar e sobe até 100% no seu tempo limite; depois dele, o grupo não é mais
+ * alcançável. Abaixo da curva do Grupo 3 fica o Grupo 4.
+ */
+export const KUMON_CURVES: Record<1 | 2 | 3, { floor: number; limit: number }> = {
+  1: { floor: 0.85, limit: 1 },
+  2: { floor: 0.7, limit: 1.5 },
+  3: { floor: 0.5, limit: 2 },
+};
+const CURVE_EXPONENT = 4;
+
+/** Fração mínima de acertos para o grupo no tempo dado; Infinity depois do tempo limite da curva. */
+export function kumonThreshold(group: 1 | 2 | 3, timeRatio: number): number {
+  const { floor, limit } = KUMON_CURVES[group];
+  const t = Math.max(0, timeRatio);
+  if (t > limit) return Number.POSITIVE_INFINITY;
+  return floor + (1 - floor) * (t / limit) ** CURVE_EXPONENT;
+}
+
 export function classifyKumonGroup(input: {
   correct: number;
   total: number;
@@ -175,13 +196,13 @@ export function classifyKumonGroup(input: {
 }): KumonGroup {
   const { correct, total, elapsedMs, standardMs } = input;
   if (total <= 0) return 4;
-  const inTime = elapsedMs <= standardMs;
-  const atLeast90 = correct * 100 >= total * 90;
-  const atLeast75 = correct * 100 >= total * 75;
-  const atLeast60 = correct * 100 >= total * 60;
-  if (atLeast90 && inTime) return 1;
-  if (atLeast90 || (atLeast75 && inTime)) return 2;
-  if (atLeast60) return 3;
+  const ratio = correct / total;
+  const timeRatio = standardMs > 0 ? elapsedMs / standardMs : Number.POSITIVE_INFINITY;
+  // Pequena folga numérica: 18/20 exatamente em cima da curva conta como dentro.
+  const EPS = 1e-9;
+  for (const group of [1, 2, 3] as const) {
+    if (ratio + EPS >= kumonThreshold(group, timeRatio)) return group;
+  }
   return 4;
 }
 
