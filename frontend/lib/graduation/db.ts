@@ -4,7 +4,7 @@ import type { BeltLevel } from "@/lib/blog";
 import { getSql } from "@/lib/open-andrade/database";
 import { applyGraduationAction, type GraduationAdminAction } from "./actions";
 import { GraduationValidationError } from "./rules";
-import { isCategoryAnswerStyle } from "./answer-style";
+import { isCategoryAnswerStyle, isItemAnswerType } from "./answer-style";
 import {
   buildInitialGraduationCurriculum,
   type DonjakArchivedOverride,
@@ -238,6 +238,7 @@ function mapItemRow(row: Record<string, unknown>): GraduationItem {
     answerItems: Array.isArray(row.answer_items)
       ? row.answer_items.filter((entry): entry is string => typeof entry === "string" && entry.length > 0)
       : [],
+    ...(isItemAnswerType(row.answer_type) ? { answerType: row.answer_type } : {}),
     imageUrl: row.image_url == null ? null : String(row.image_url),
     imageAlt: row.image_alt == null ? null : String(row.image_alt),
     order: Number(row.sort_order),
@@ -376,6 +377,11 @@ export function createGraduationRepository(
     `;
 
     await sql`
+      ALTER TABLE public.graduation_items
+      ADD COLUMN IF NOT EXISTS answer_type text NOT NULL DEFAULT ''
+    `;
+
+    await sql`
       CREATE INDEX IF NOT EXISTS graduation_belts_sort_order_idx
         ON public.graduation_belts (sort_order)
     `;
@@ -485,7 +491,8 @@ export function createGraduationRepository(
             archived_at,
             original_order,
             extra_video_ids,
-            answer_items
+            answer_items,
+            answer_type
           )
           VALUES (
             ${item.id},
@@ -502,7 +509,8 @@ export function createGraduationRepository(
             ${item.archivedAt},
             ${item.originalOrder === null ? null : clampSortOrder(item.originalOrder)},
             ${item.extraVideoIds ?? []},
-            ${item.answerItems ?? []}
+            ${item.answerItems ?? []},
+            ${item.answerType ?? ""}
           )
           ON CONFLICT DO NOTHING
         `,
@@ -553,7 +561,8 @@ export function createGraduationRepository(
           archived_at,
           original_order,
           extra_video_ids,
-          answer_items
+          answer_items,
+          answer_type
         FROM public.graduation_items
         ORDER BY sort_order ASC, id ASC
       `,
@@ -806,7 +815,8 @@ export function createGraduationRepository(
               archived_at,
               original_order,
               extra_video_ids,
-              answer_items
+              answer_items,
+              answer_type
             )
             VALUES (
               ${created.id},
@@ -823,7 +833,8 @@ export function createGraduationRepository(
               ${created.archivedAt},
               ${created.originalOrder === null ? null : clampSortOrder(created.originalOrder)},
               ${created.extraVideoIds ?? []},
-              ${created.answerItems ?? []}
+              ${created.answerItems ?? []},
+              ${created.answerType ?? ""}
             )
           `,
         ];
@@ -848,6 +859,7 @@ export function createGraduationRepository(
                 sort_order = ${clampSortOrder(updated.order)},
                 extra_video_ids = ${updated.extraVideoIds ?? []},
                 answer_items = ${updated.answerItems ?? []},
+                answer_type = ${updated.answerType ?? ""},
                 updated_at = now()
             WHERE id = ${updated.id}
           `,

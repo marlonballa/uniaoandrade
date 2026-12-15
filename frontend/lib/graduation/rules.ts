@@ -1,4 +1,4 @@
-import { isCategoryAnswerStyle } from "./answer-style";
+import { isCategoryAnswerStyle, isItemAnswerType } from "./answer-style";
 import type {
   BeltSlug,
   CategoryAnswerStyle,
@@ -11,6 +11,7 @@ import type {
   GraduationCategory,
   GraduationCurriculum,
   GraduationItem,
+  ItemAnswerType,
 } from "./types";
 
 const YOUTUBE_ID_PATTERN = /^[A-Za-z0-9_-]{11}$/;
@@ -279,6 +280,13 @@ const MAX_ANSWER_ITEMS = 20;
 const MAX_ANSWER_ITEM_LENGTH = 300;
 
 /** Partes da resposta: sem espaços sobrando nem linhas vazias. */
+export function normalizeItemAnswerType(value: unknown): ItemAnswerType {
+  if (!isItemAnswerType(value)) {
+    throw new GraduationValidationError("Tipo de resposta do item inválido.");
+  }
+  return value;
+}
+
 export function normalizeAnswerItems(input: string[] | undefined): string[] {
   const items = (input ?? []).map((entry) => entry.trim().replace(/\s+/g, " ")).filter((entry) => entry !== "");
   if (items.length > MAX_ANSWER_ITEMS) {
@@ -846,6 +854,7 @@ export function createItem(
     videoTitle?: string | null;
     extraVideoIds?: string[];
     answerItems?: string[];
+    answerType?: ItemAnswerType;
     imageUrl?: string | null;
     imageAlt?: string | null;
   },
@@ -880,6 +889,7 @@ export function createItem(
       videoId === null || videos.promoted ? null : normalizeOptionalText(input.videoTitle),
     extraVideoIds: videos.extraVideoIds,
     answerItems: normalizeAnswerItems(input.answerItems),
+    ...(input.answerType ? { answerType: normalizeItemAnswerType(input.answerType) } : {}),
     imageUrl,
     imageAlt: imageUrl === null ? null : normalizeOptionalText(input.imageAlt),
     order: bucket.length,
@@ -911,6 +921,7 @@ export function updateItem(
     videoTitle?: string | null;
     extraVideoIds?: string[];
     answerItems?: string[];
+    answerType?: ItemAnswerType;
     imageUrl?: string | null;
     imageAlt?: string | null;
   },
@@ -969,6 +980,11 @@ export function updateItem(
       patch.answerItems !== undefined
         ? normalizeAnswerItems(patch.answerItems)
         : [...(existing.answerItems ?? [])],
+    ...(patch.answerType !== undefined
+      ? { answerType: normalizeItemAnswerType(patch.answerType) }
+      : existing.answerType
+        ? { answerType: existing.answerType }
+        : {}),
     imageUrl: nextImageUrl,
     imageAlt: nextImageAlt,
   };

@@ -48,12 +48,17 @@ export type GraduationItem = {
   extraVideoIds?: string[];
   /** Resposta com vários itens (ex.: juramento, princípios), na ordem certa. */
   answerItems?: string[];
+  /** Tipo de resposta escolhido no Construtor; ausente = deduzido pelo conteúdo. */
+  answerType?: ItemAnswerType;
   imageUrl: string | null;
   imageAlt: string | null;
   order: number;
   archivedAt: string | null;
   originalOrder: number | null;
 };
+
+/** Tipo de resposta do item: o que o subtítulo (ou a lista) significa. */
+export type ItemAnswerType = "none" | "translation" | "answer" | "goal" | "list";
 
 export type GraduationCurriculum = {
   schemaVersion: 1;

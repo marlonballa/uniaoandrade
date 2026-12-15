@@ -23,13 +23,19 @@ import {
   validatePersistedImageUrl,
 } from "@/lib/graduation/rules";
 import { validateLocalImageSize } from "@/lib/graduation/storage";
-import { CATEGORY_ANSWER_STYLE_COPY } from "@/lib/graduation/answer-style";
+import {
+  CATEGORY_ANSWER_STYLE_COPY,
+  ITEM_ANSWER_TYPES,
+  ITEM_ANSWER_TYPE_LABELS,
+  isQuestionTitle,
+} from "@/lib/graduation/answer-style";
 import { AnswerChipsInput } from "./AnswerChipsInput";
 import type {
   BeltSlug,
   CategoryAnswerStyle,
   GraduationBelt,
   GraduationItem,
+  ItemAnswerType,
 } from "@/lib/graduation/types";
 
 export type ItemUpdatePatch = {
@@ -41,6 +47,7 @@ export type ItemUpdatePatch = {
   videoTitle?: string | null;
   extraVideoIds?: string[];
   answerItems?: string[];
+  answerType?: ItemAnswerType;
   imageUrl?: string | null;
   imageAlt?: string | null;
 };
@@ -126,19 +133,26 @@ type ItemDetailFormProps = {
   onSessionExpired?: () => void;
 };
 
-type AnswerType = "none" | "single" | "multiple";
-
-function initialAnswerType(item: { subtitle: string; answerItems?: string[] }): AnswerType {
-  if ((item.answerItems ?? []).length > 0) return "multiple";
-  return item.subtitle.trim() !== "" ? "single" : "none";
+/** Tipo salvo no item; itens antigos (sem tipo) são deduzidos pelo que já está preenchido. */
+function initialAnswerType(
+  item: { title?: string; subtitle: string; answerItems?: string[]; answerType?: ItemAnswerType },
+  style: CategoryAnswerStyle,
+): ItemAnswerType {
+  if (item.answerType) return item.answerType;
+  if ((item.answerItems ?? []).length > 0) return "list";
+  const subtitle = item.subtitle.trim();
+  if (subtitle === "") return "none";
+  if (style === "exercise-goal" || (style === "auto" && /^\d/.test(subtitle))) return "goal";
+  if (style === "question-answer" || isQuestionTitle(item.title ?? "")) return "answer";
+  return "translation";
 }
 
-const SINGLE_ANSWER_LABEL: Record<CategoryAnswerStyle, string> = {
-  auto: "Texto curto",
-  "name-meaning": "Tradução",
-  "question-answer": "Resposta curta",
-  "exercise-goal": "Meta",
-  "study-only": "Resumo curto",
+/** Estilo de categoria que lê cada tipo de item do jeito certo. */
+const STYLE_FOR_TYPE: Partial<Record<ItemAnswerType, CategoryAnswerStyle>> = {
+  translation: "name-meaning",
+  answer: "question-answer",
+  list: "question-answer",
+  goal: "exercise-goal",
 };
 
 const GOAL_UNITS = ["repetições", "segundos", "minutos", "metros", "voltas", "séries"];
@@ -155,12 +169,6 @@ function composeGoal(amount: string, unit: string): string {
   const text = unit.replace(/^\s+/, "");
   if (number === "") return text;
   return text === "" ? number : `${number} ${text}`;
-}
-
-function answerTypeLabel(type: AnswerType, style: CategoryAnswerStyle): string {
-  if (type === "none") return "Sem resposta";
-  if (type === "multiple") return "Com várias opções";
-  return SINGLE_ANSWER_LABEL[style];
 }
 
 function ItemDetailForm({
@@ -180,7 +188,7 @@ function ItemDetailForm({
   const [beltSlug, setBeltSlug] = useState<BeltSlug>(item.beltSlug);
   const [notes, setNotes] = useState(item.notes);
   const [answerItems, setAnswerItems] = useState<string[]>(() => item.answerItems ?? []);
-  const [answerType, setAnswerType] = useState<AnswerType>(() => initialAnswerType(item));
+  const [answerType, setAnswerType] = useState<ItemAnswerType>(() => initialAnswerType(item, answerStyle));
   const [videoInput, setVideoInput] = useState(item.videoId ?? "");
   const [videoTitle, setVideoTitle] = useState(item.videoTitle ?? "");
   const [extraVideoInputs, setExtraVideoInputs] = useState<string[]>(
@@ -252,23 +260,26 @@ function ItemDetailForm({
   const normalizedDraftImageAlt =
     normalizedDraftImageUrl && imageAlt.trim() ? imageAlt.trim() : null;
 
-  const allowMultiple = answerStyle !== "exercise-goal" && answerStyle !== "name-meaning";
-  const answerTypes: AnswerType[] =
-    allowMultiple || answerType === "multiple" ? ["none", "single", "multiple"] : ["none", "single"];
-  // Só o campo do tipo escolhido é salvo; o outro vai vazio.
   const goal = parseGoal(subtitle);
-  // Meta só vale com número: sem número, nada é salvo.
+  // Só o campo do tipo escolhido é salvo; o outro vai vazio. Meta só vale com número.
   const draftSubtitle =
-    answerType !== "single"
-      ? ""
-      : answerStyle === "exercise-goal"
-        ? goal.amount.trim() === ""
-          ? ""
-          : composeGoal(goal.amount, goal.unit).trim()
-        : subtitle.trim();
-  const draftAnswerItems = answerType === "multiple" ? answerItems : [];
+    answerType === "goal"
+      ? goal.amount.trim() === ""
+        ? ""
+        : composeGoal(goal.amount, goal.unit).trim()
+      : answerType === "translation" || answerType === "answer"
+        ? subtitle.trim()
+        : "";
+  const draftAnswerItems = answerType === "list" ? answerItems : [];
+  // Categoria com estilo fixo diferente do tipo do item: o treino segue a categoria.
+  const styleConflict =
+    answerStyle !== "auto" &&
+    answerStyle !== "study-only" &&
+    answerType !== "none" &&
+    STYLE_FOR_TYPE[answerType] !== answerStyle;
 
   const isDirty =
+    answerType !== item.answerType ||
     draftAnswerItems.join("\n") !== (item.answerItems ?? []).join("\n") ||
     title.trim() !== item.title ||
     draftSubtitle !== item.subtitle ||
@@ -325,6 +336,7 @@ function ItemDetailForm({
         videoTitle: normalizedDraftVideoTitle,
         extraVideoIds: normalizedDraftExtraVideoIds,
         answerItems: draftAnswerItems,
+        answerType,
         imageUrl: validatedImageUrl,
         imageAlt: validatedImageAlt,
       });
@@ -571,101 +583,102 @@ function ItemDetailForm({
         </div>
 
         <div>
-          <p id="item-detail-answer-type" className="block font-sans text-xs font-semibold text-ink">
+          <label htmlFor="item-detail-answer-type" className="block font-sans text-xs font-semibold text-ink">
             Tipo de resposta
-          </p>
-          <div
-            role="radiogroup"
-            aria-labelledby="item-detail-answer-type"
-            className="mt-1.5 flex flex-wrap gap-1.5"
+          </label>
+          <select
+            id="item-detail-answer-type"
+            disabled={formBusy}
+            value={answerType}
+            onChange={(event) => {
+              setAnswerType(event.target.value as ItemAnswerType);
+              setSaveError("");
+            }}
+            className={`${inputClass} mt-1.5`}
           >
-            {answerTypes.map((type) => {
-              const selected = answerType === type;
-              return (
-                <button
-                  key={type}
-                  type="button"
-                  role="radio"
-                  aria-checked={selected}
-                  disabled={formBusy}
-                  onClick={() => {
-                    setAnswerType(type);
-                    setSaveError("");
-                  }}
-                  className={`min-h-9 rounded-full border px-3.5 font-sans text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ${
-                    selected
-                      ? "border-navy-deep bg-navy-deep text-paper"
-                      : "border-line bg-white text-navy-deep hover:border-navy-light"
-                  }`}
-                >
-                  {answerTypeLabel(type, answerStyle)}
-                </button>
-              );
-            })}
-          </div>
+            {ITEM_ANSWER_TYPES.map((type) => (
+              <option key={type} value={type}>
+                {ITEM_ANSWER_TYPE_LABELS[type]}
+              </option>
+            ))}
+          </select>
+          {styleConflict ? (
+            <p className="mt-1 font-sans text-[11px] text-red-deep">
+              A categoria está com o estilo &quot;{CATEGORY_ANSWER_STYLE_COPY[answerStyle].label}&quot;, e o treino segue a
+              categoria. Para valer o tipo do item, deixe a categoria em Automático.
+            </p>
+          ) : null}
 
-          {answerType === "single" ? (
+          {answerType === "translation" || answerType === "answer" ? (
             <div className="mt-3">
               <label
                 htmlFor="item-detail-subtitle"
                 className="block font-sans text-xs font-semibold text-ink"
               >
-                {CATEGORY_ANSWER_STYLE_COPY[answerStyle].subtitleLabel.replace(/ \(opcional\)$/, "")}
+                {answerType === "translation" ? "Tradução ou significado" : "Resposta"}
               </label>
-              {answerStyle === "exercise-goal" ? (
-                <div className="mt-1.5 flex gap-2">
-                  <input
-                    id="item-detail-subtitle"
-                    type="number"
-                    inputMode="decimal"
-                    min={0}
-                    step="any"
-                    disabled={formBusy}
-                    value={goal.amount}
-                    onChange={(event) => {
-                      setSubtitle(composeGoal(event.target.value, goal.unit));
-                      setSaveError("");
-                    }}
-                    placeholder="Ex.: 10"
-                    className={`${inputClass} w-28 shrink-0 tabular-nums`}
-                  />
-                  <input
-                    aria-label="Unidade da meta"
-                    type="text"
-                    list="item-detail-goal-units"
-                    disabled={formBusy}
-                    value={goal.unit}
-                    onChange={(event) => {
-                      setSubtitle(composeGoal(goal.amount, event.target.value));
-                      setSaveError("");
-                    }}
-                    placeholder="repetições"
-                    className={`${inputClass} min-w-0 flex-1`}
-                  />
-                  <datalist id="item-detail-goal-units">
-                    {GOAL_UNITS.map((unit) => (
-                      <option key={unit} value={unit} />
-                    ))}
-                  </datalist>
-                </div>
-              ) : (
-                <input
-                  id="item-detail-subtitle"
-                  type="text"
-                  disabled={formBusy}
-                  value={subtitle}
-                  onChange={(event) => {
-                    setSubtitle(event.target.value);
-                    setSaveError("");
-                  }}
-                  placeholder={CATEGORY_ANSWER_STYLE_COPY[answerStyle].subtitlePlaceholder || "Ex.: Base avançada com defesa baixa"}
-                  className={`${inputClass} mt-1.5`}
-                />
-              )}
+              <input
+                id="item-detail-subtitle"
+                type="text"
+                disabled={formBusy}
+                value={subtitle}
+                onChange={(event) => {
+                  setSubtitle(event.target.value);
+                  setSaveError("");
+                }}
+                placeholder={answerType === "translation" ? "Ex.: Chute frontal" : "Ex.: Kukkiwon"}
+                className={`${inputClass} mt-1.5`}
+              />
             </div>
           ) : null}
 
-          {answerType === "multiple" ? (
+          {answerType === "goal" ? (
+            <div className="mt-3">
+              <label
+                htmlFor="item-detail-subtitle"
+                className="block font-sans text-xs font-semibold text-ink"
+              >
+                Meta da faixa
+              </label>
+              <div className="mt-1.5 flex gap-2">
+                <input
+                  id="item-detail-subtitle"
+                  type="number"
+                  inputMode="decimal"
+                  min={0}
+                  step="any"
+                  disabled={formBusy}
+                  value={goal.amount}
+                  onChange={(event) => {
+                    setSubtitle(composeGoal(event.target.value, goal.unit));
+                    setSaveError("");
+                  }}
+                  placeholder="Ex.: 10"
+                  className={`${inputClass} w-28 shrink-0 tabular-nums`}
+                />
+                <input
+                  aria-label="Unidade da meta"
+                  type="text"
+                  list="item-detail-goal-units"
+                  disabled={formBusy}
+                  value={goal.unit}
+                  onChange={(event) => {
+                    setSubtitle(composeGoal(goal.amount, event.target.value));
+                    setSaveError("");
+                  }}
+                  placeholder="repetições"
+                  className={`${inputClass} min-w-0 flex-1`}
+                />
+                <datalist id="item-detail-goal-units">
+                  {GOAL_UNITS.map((unit) => (
+                    <option key={unit} value={unit} />
+                  ))}
+                </datalist>
+              </div>
+            </div>
+          ) : null}
+
+          {answerType === "list" ? (
             <div className="mt-3">
               <label
                 htmlFor="item-detail-answer-items"

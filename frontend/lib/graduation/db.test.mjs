@@ -290,6 +290,7 @@ function createInMemoryNeonMock(options = {}) {
         original_order,
         extra_video_ids,
         answer_items,
+        answer_type,
       ] = values;
 
       if (!Number.isInteger(sort_order) || sort_order < 0) {
@@ -340,6 +341,7 @@ function createInMemoryNeonMock(options = {}) {
         original_order,
         extra_video_ids: extra_video_ids ?? [],
         answer_items: answer_items ?? [],
+        answer_type: answer_type ?? "",
       });
       return [];
     }
@@ -401,6 +403,7 @@ function createInMemoryNeonMock(options = {}) {
         sort_order,
         extra_video_ids,
         answer_items,
+        answer_type,
         id,
       ] = values;
       const existing = state.items.get(id);
@@ -418,6 +421,7 @@ function createInMemoryNeonMock(options = {}) {
           sort_order,
           extra_video_ids,
           answer_items,
+          answer_type,
         });
       }
       return [];
@@ -579,7 +583,7 @@ test("ensureSchemaAndSeed seeds empty DB atomically with pg_advisory_xact_lock(7
 
   await repo.ensureSchemaAndSeed();
 
-  assert.equal(mock.state.ddlStatements.length, 9);
+  assert.equal(mock.state.ddlStatements.length, 10);
   assert.equal(mock.state.transactions.length, 1);
 
   const seedTx = mock.state.transactions[0];
