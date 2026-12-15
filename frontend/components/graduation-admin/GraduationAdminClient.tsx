@@ -1115,38 +1115,7 @@ export default function GraduationAdminClient({
 
   return (
     <div className="min-h-screen bg-surface text-ink">
-      {persistenceMode === "database" ? (
-        <div className="border-b border-line bg-surface px-4 py-2.5 text-ink sm:px-8">
-          <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-3">
-              <p className="font-sans text-xs font-medium leading-relaxed text-muted sm:text-sm">
-                Conectado ao banco de dados Neon. Todas as alterações entram no ar
-                imediatamente em /graduacao.
-              </p>
-              {isSaving ? (
-                <span
-                  role="status"
-                  aria-live="polite"
-                  className="inline-flex items-center rounded-full border border-navy-light/30 bg-white px-2.5 py-0.5 font-sans text-xs font-semibold text-navy-deep"
-                >
-                  Salvando...
-                </span>
-              ) : null}
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <Link
-                href="/graduacao"
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-line bg-white px-3 py-1 font-sans text-xs font-semibold text-navy-deep transition hover:border-navy-light hover:bg-paper"
-              >
-                <span>Abrir /graduacao</span>
-                <ExternalLinkIcon />
-              </Link>
-            </div>
-          </div>
-        </div>
-      ) : (
+      {persistenceMode === "local" ? (
         <div className="border-b border-amber-300 bg-amber-50 px-4 py-2.5 text-amber-950 sm:px-8">
           <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-3">
             <p className="font-sans text-xs font-medium leading-relaxed sm:text-sm">
@@ -1173,7 +1142,7 @@ export default function GraduationAdminClient({
             </div>
           </div>
         </div>
-      )}
+      ) : null}
 
       <header className="border-b border-white/10 bg-navy-deep px-4 py-4 text-paper sm:px-8">
         <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-4">
