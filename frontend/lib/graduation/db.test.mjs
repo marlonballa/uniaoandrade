@@ -81,6 +81,7 @@ Module._extensions[".ts"] = (loadedModule, filename) => {
 const loadModule = Module.createRequire(import.meta.url);
 const { GraduationValidationError } = loadModule("./rules.ts");
 const {
+  GraduationConflictError,
   GraduationDatabaseUnavailableError,
   createGraduationRepository,
   executeGraduationAdminAction,
@@ -172,6 +173,27 @@ function createInMemoryNeonMock(options = {}) {
 
     if (upper.includes("FROM INFORMATION_SCHEMA.COLUMNS")) {
       return state.missingCumulativeColumn ? [] : [{ column_name: "cumulative" }];
+    }
+
+    if (upper.startsWith("ALTER TABLE PUBLIC.GRADUATION_BELTS")) {
+      return [];
+    }
+
+    if (upper.includes("SET EDITED_AT = NOW(), EDITED_BY =")) {
+      const [actor, id] = values;
+      const table = upper.includes("GRADUATION_ITEMS") ? state.items : upper.includes("GRADUATION_CATEGORIES") ? state.categories : state.belts;
+      const row = table.get(id);
+      if (row) table.set(id, { ...row, edited_at: new Date().toISOString(), edited_by: actor });
+      return [];
+    }
+
+    if (upper.startsWith("INSERT INTO PUBLIC.GRADUATION_SYNC")) {
+      state.revision = (state.revision ?? 0) + 1;
+      return [];
+    }
+
+    if (upper.startsWith("SELECT REVISION FROM PUBLIC.GRADUATION_SYNC")) {
+      return state.revision ? [{ revision: state.revision }] : [];
     }
 
     if (upper.startsWith("ALTER TABLE PUBLIC.GRADUATION_ITEMS")) {
@@ -583,7 +605,7 @@ test("ensureSchemaAndSeed seeds empty DB atomically with pg_advisory_xact_lock(7
 
   await repo.ensureSchemaAndSeed();
 
-  assert.equal(mock.state.ddlStatements.length, 10);
+  assert.equal(mock.state.ddlStatements.length, 14);
   assert.equal(mock.state.transactions.length, 1);
 
   const seedTx = mock.state.transactions[0];
@@ -1035,4 +1057,43 @@ test("db persists category cumulative flag and migrates existing DB without cumu
     repo.executeAction({ type: "update-category", categoryId: created.id, patch: { answerStyle: "qualquer" } }),
     /Estilo de resposta/,
   );
+});
+
+
+test("executeAction marca quem editou, sobe a revisão e barra salvamento por cima de outra pessoa", async () => {
+  const mock = createInMemoryNeonMock({ hasLegacyTable: false });
+  const repo = createGraduationRepository(mock.sql);
+  await repo.ensureSchemaAndSeed();
+  const before = await repo.readCurriculum();
+  const item = before.items.find((entry) => entry.archivedAt === null);
+  assert.ok(item);
+  assert.equal(await repo.readRevision(), 0);
+
+  const opened = item.editedAt ?? null;
+  let curriculum = await repo.executeAction(
+    { type: "update-item", itemId: item.id, patch: { notes: "Nota do Evandro" }, expectedEditedAt: opened },
+    { actor: "Evandro" },
+  );
+  const edited = curriculum.items.find((entry) => entry.id === item.id);
+  assert.equal(edited.editedBy, "Evandro");
+  assert.ok(edited.editedAt);
+  assert.equal(await repo.readRevision(), 1);
+  // Só o item alterado ganha carimbo.
+  assert.equal(curriculum.items.filter((entry) => entry.editedBy === "Evandro").length, 1);
+
+  // Marlon abriu antes da edição do Evandro: o salvamento dele é barrado.
+  await assert.rejects(
+    repo.executeAction(
+      { type: "update-item", itemId: item.id, patch: { notes: "Nota do Marlon" }, expectedEditedAt: opened },
+      { actor: "Marlon" },
+    ),
+    (error) => error instanceof GraduationConflictError && error.current?.notes === "Nota do Evandro",
+  );
+  // "Salvar a minha mesmo assim".
+  curriculum = await repo.executeAction(
+    { type: "update-item", itemId: item.id, patch: { notes: "Nota do Marlon" }, expectedEditedAt: opened, force: true },
+    { actor: "Marlon" },
+  );
+  assert.equal(curriculum.items.find((entry) => entry.id === item.id).editedBy, "Marlon");
+  assert.equal(await repo.readRevision(), 2);
 });

@@ -1,7 +1,8 @@
 import { upload } from "@vercel/blob/client";
 import type { GraduationAdminAction } from "@/lib/graduation/actions";
 import { slugifyGraduationName } from "@/lib/graduation/rules";
-import type { GraduationCurriculum } from "@/lib/graduation/types";
+import { readAdminName } from "@/lib/graduation/admin-identity";
+import type { GraduationCurriculum, GraduationItem } from "@/lib/graduation/types";
 
 export const MAX_UPLOAD_IMAGE_BYTES = 5 * 1024 * 1024;
 
@@ -22,17 +23,33 @@ const IMAGE_EXTENSION_BY_MIME: Record<(typeof ALLOWED_UPLOAD_IMAGE_TYPES)[number
 export type AdminGraduationPayload = {
   curriculum: GraduationCurriculum;
   blobConfigured: boolean;
+  /** Revisão do conteúdo no banco; os admins abertos comparam para saber se há novidade. */
+  revision?: number;
+};
+
+export type AdminPresenceEntry = { clientId: string; name: string; itemId: string | null; editing: boolean };
+
+export type AdminSyncPayload = {
+  revision: number;
+  presence: AdminPresenceEntry[];
+  curriculum?: GraduationCurriculum;
+  blobConfigured?: boolean;
 };
 
 export class GraduationApiError extends Error {
   readonly status: number;
   readonly unauthorized: boolean;
+  /** 409: outra pessoa salvou o item antes; `current` é a versão dela. */
+  readonly conflict: boolean;
+  readonly current: GraduationItem | null;
 
-  constructor(message: string, status = 500) {
+  constructor(message: string, status = 500, current: GraduationItem | null = null) {
     super(message);
     this.name = "GraduationApiError";
     this.status = status;
     this.unauthorized = status === 401;
+    this.conflict = status === 409;
+    this.current = current;
   }
 }
 
@@ -94,9 +111,14 @@ async function requestGraduationApi(
       isRecord(parsedBody) && typeof parsedBody.error === "string"
         ? parsedBody.error.trim()
         : "";
+    const current =
+      response.status === 409 && isRecord(parsedBody) && isRecord(parsedBody.current)
+        ? (parsedBody.current as GraduationItem)
+        : null;
     throw new GraduationApiError(
       serverError || fallbackErrorMessage(response.status),
       response.status,
+      current,
     );
   }
 
@@ -160,12 +182,47 @@ export async function fetchAdminGraduation(): Promise<AdminGraduationPayload> {
 export async function runAdminGraduationAction(
   action: GraduationAdminAction,
 ): Promise<AdminGraduationPayload> {
+  const name = readAdminName();
   return requestGraduationApi("/api/admin/graduation", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: {
+      "Content-Type": "application/json",
+      ...(name ? { "X-Admin-Name": encodeURIComponent(name) } : {}),
+    },
     body: JSON.stringify(action),
     cache: "no-store",
   });
+}
+
+/** Aviso periódico: quem está online e, se mudou, o conteúdo novo. Falhas são silenciosas para quem chama. */
+export async function syncAdminGraduation(input: {
+  clientId: string;
+  name: string;
+  itemId: string | null;
+  editing: boolean;
+  revision: number | null;
+}): Promise<AdminSyncPayload> {
+  let response: Response;
+  try {
+    response = await fetch("/api/admin/graduation/sync", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(input),
+      cache: "no-store",
+    });
+  } catch {
+    throw new GraduationApiError("Sem conexão para sincronizar.", 0);
+  }
+  const body: unknown = await response.json().catch(() => null);
+  if (!response.ok || !isRecord(body) || typeof body.revision !== "number" || !Array.isArray(body.presence)) {
+    throw new GraduationApiError(fallbackErrorMessage(response.status), response.status);
+  }
+  return {
+    revision: body.revision,
+    presence: body.presence as AdminPresenceEntry[],
+    curriculum: isValidCurriculumEnvelope(body.curriculum) ? body.curriculum : undefined,
+    blobConfigured: typeof body.blobConfigured === "boolean" ? body.blobConfigured : undefined,
+  };
 }
 
 export async function uploadGraduationImage(file: File): Promise<string> {

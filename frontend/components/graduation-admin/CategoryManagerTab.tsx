@@ -1,5 +1,6 @@
 "use client";
 
+import { formatEditedAgo } from "@/lib/graduation/admin-identity";
 import {
   useEffect,
   useMemo,
@@ -575,6 +576,15 @@ export default function CategoryManagerTab({
                                 ? ` (${CATEGORY_ANSWER_STYLE_COPY[detectedStyles.get(category.id)!].label.toLowerCase()})`
                                 : ""}
                             </span>
+                            {category.editedAt ? (
+                              <>
+                                <span aria-hidden="true">·</span>
+                                <span>
+                                  Editado{category.editedBy ? ` por ${category.editedBy}` : ""}{" "}
+                                  {formatEditedAgo(category.editedAt)}
+                                </span>
+                              </>
+                            ) : null}
                           </div>
 
                           {counts.active > 0 ? (

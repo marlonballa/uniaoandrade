@@ -30,6 +30,7 @@ import {
   ITEM_ANSWER_TYPE_LABELS,
   isQuestionTitle,
 } from "@/lib/graduation/answer-style";
+import { formatEditedAgo } from "@/lib/graduation/admin-identity";
 import { AnswerChipsInput } from "./AnswerChipsInput";
 import type {
   BeltSlug,
@@ -53,7 +54,17 @@ export type ItemUpdatePatch = {
   imageAlt?: string | null;
 };
 
-export type ItemSaveResult = { ok: true } | { ok: false; error: string };
+export type ItemSaveResult =
+  | { ok: true; item?: GraduationItem }
+  | { ok: false; error: string; conflict?: boolean; current?: GraduationItem | null };
+
+export type ItemSaveOptions = { expectedEditedAt?: string | null; force?: boolean };
+
+type ItemSaveHandler = (
+  itemId: string,
+  patch: ItemUpdatePatch,
+  options?: ItemSaveOptions,
+) => ItemSaveResult | Promise<ItemSaveResult>;
 
 type ItemDetailPanelProps = {
   item: GraduationItem | null;
@@ -65,7 +76,12 @@ type ItemDetailPanelProps = {
   blobConfigured: boolean;
   isSaving?: boolean;
   syncRevision?: number;
-  onSave: (itemId: string, patch: ItemUpdatePatch) => ItemSaveResult | Promise<ItemSaveResult>;
+  /** Banco ligado: detecta quando outra pessoa salva o item aberto. */
+  trackRemoteChanges?: boolean;
+  /** Nomes de quem mais está com este item aberto agora. */
+  othersEditing?: string[];
+  onEditingChange?: (editing: boolean) => void;
+  onSave: ItemSaveHandler;
   onArchive: (itemId: string) => void | Promise<void>;
   onSessionExpired?: () => void;
 };
@@ -129,7 +145,12 @@ type ItemDetailFormProps = {
   persistenceMode: GraduationPersistenceMode;
   blobConfigured: boolean;
   isSaving: boolean;
-  onSave: (itemId: string, patch: ItemUpdatePatch) => ItemSaveResult | Promise<ItemSaveResult>;
+  trackRemoteChanges: boolean;
+  othersEditing: string[];
+  onEditingChange?: (editing: boolean) => void;
+  /** Recarrega o formulário com a versão mais nova do item. */
+  onReload: () => void;
+  onSave: ItemSaveHandler;
   onArchive: (itemId: string) => void | Promise<void>;
   onSessionExpired?: () => void;
 };
@@ -173,18 +194,79 @@ function composeGoal(amount: string, unit: string): string {
   return text === "" ? number : `${number} ${text}`;
 }
 
+type CompareFields = {
+  title: string;
+  subtitle: string;
+  notes: string;
+  answerItems?: string[];
+  videoId: string | null;
+  imageUrl: string | null;
+  beltSlug: BeltSlug;
+};
+
+/** Lista só os campos em que a sua versão e a da outra pessoa diferem. */
+function ConflictCompare({
+  mine,
+  theirs,
+  belts,
+}: {
+  mine: CompareFields;
+  theirs: CompareFields;
+  belts: readonly GraduationBelt[];
+}) {
+  const beltName = (slug: string) => belts.find((belt) => belt.slug === slug)?.name ?? slug;
+  const rows: { label: string; mine: string; theirs: string }[] = [
+    { label: "Título", mine: mine.title, theirs: theirs.title },
+    { label: "Resposta", mine: mine.subtitle, theirs: theirs.subtitle },
+    { label: "Itens da resposta", mine: (mine.answerItems ?? []).join(" · "), theirs: (theirs.answerItems ?? []).join(" · ") },
+    { label: "Observações", mine: mine.notes, theirs: theirs.notes },
+    { label: "Vídeo", mine: mine.videoId ?? "", theirs: theirs.videoId ?? "" },
+    { label: "Imagem", mine: mine.imageUrl ?? "", theirs: theirs.imageUrl ?? "" },
+    { label: "Faixa", mine: beltName(mine.beltSlug), theirs: beltName(theirs.beltSlug) },
+  ].filter((row) => row.mine !== row.theirs);
+
+  if (rows.length === 0) {
+    return <p className="mt-2 text-xs">As duas versões têm o mesmo conteúdo nos campos principais.</p>;
+  }
+  return (
+    <dl className="mt-2 grid gap-1.5 text-xs">
+      {rows.map((row) => (
+        <div key={row.label} className="rounded-lg bg-white/70 p-2">
+          <dt className="font-semibold">{row.label}</dt>
+          <dd className="mt-0.5 grid gap-0.5 sm:grid-cols-2 sm:gap-2">
+            <span className="break-words"><b>Sua:</b> {row.mine || "(vazio)"}</span>
+            <span className="break-words"><b>Outra:</b> {row.theirs || "(vazio)"}</span>
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
 function ItemDetailForm({
-  item,
+  item: liveItem,
   belts,
   categoryName,
   answerStyle = "auto",
   persistenceMode,
   blobConfigured,
   isSaving,
+  trackRemoteChanges,
+  othersEditing,
+  onEditingChange,
+  onReload,
   onSave,
   onArchive,
   onSessionExpired,
 }: ItemDetailFormProps) {
+  // Versão do item quando a edição começou: base das mudanças e do aviso de conflito.
+  const [baseItem, setBaseItem] = useState(liveItem);
+  const item = baseItem;
+  const [conflict, setConflict] = useState<GraduationItem | null>(null);
+  const [showCompare, setShowCompare] = useState(false);
+  const [dismissedRemoteAt, setDismissedRemoteAt] = useState<string | null>(null);
+  const forceNextSaveRef = useRef(false);
+  const formRef = useRef<HTMLFormElement | null>(null);
   const [title, setTitle] = useState(item.title);
   const [subtitle, setSubtitle] = useState(item.subtitle);
   const [beltSlug, setBeltSlug] = useState<BeltSlug>(item.beltSlug);
@@ -304,6 +386,23 @@ function ItemDetailForm({
     normalizedDraftImageUrl !== item.imageUrl ||
     normalizedDraftImageAlt !== item.imageAlt;
 
+  const remoteChanged =
+    trackRemoteChanges && (liveItem.editedAt ?? null) !== (baseItem.editedAt ?? null);
+
+  useEffect(() => {
+    onEditingChange?.(isDirty);
+  }, [isDirty, onEditingChange]);
+
+  useEffect(() => () => onEditingChange?.(false), [onEditingChange]);
+
+  // Outra pessoa salvou este item: sem mudanças suas, recarrega sozinho; com mudanças, avisa.
+  useEffect(() => {
+    if (remoteChanged && !isDirty && !isSubmitting) onReload();
+  }, [remoteChanged, isDirty, isSubmitting, onReload]);
+
+  const showRemoteNotice =
+    remoteChanged && isDirty && !isSubmitting && !conflict && dismissedRemoteAt !== (liveItem.editedAt ?? null);
+
   const handleCloseVideoModal = useCallback(() => {
     setVideoPreviewOpen(false);
     setPreviewVideo(null);
@@ -338,7 +437,11 @@ function ItemDetailForm({
 
     setIsSubmitting(true);
     try {
-      const result = await onSave(item.id, {
+      const force = forceNextSaveRef.current;
+      forceNextSaveRef.current = false;
+      const result = await onSave(
+        item.id,
+        {
         title: title.trim(),
         subtitle: draftSubtitle,
         beltSlug,
@@ -350,9 +453,14 @@ function ItemDetailForm({
         answerType,
         imageUrl: validatedImageUrl,
         imageAlt: validatedImageAlt,
-      });
+        },
+        trackRemoteChanges ? { expectedEditedAt: baseItem.editedAt ?? null, force } : undefined,
+      );
 
       if (result.ok) {
+        if (result.item) setBaseItem(result.item);
+        setConflict(null);
+        setShowCompare(false);
         setTitle(title.trim());
         setSubtitle(draftSubtitle);
         setNotes(notes.trim());
@@ -372,6 +480,10 @@ function ItemDetailForm({
         setImageError("");
         setSaveError("");
         setSavedAt(Date.now());
+      } else if (result.conflict) {
+        setSavedAt(null);
+        setSaveError("");
+        setConflict(result.current ?? liveItem);
       } else {
         setSavedAt(null);
         setSaveError(result.error);
@@ -398,6 +510,7 @@ function ItemDetailForm({
       try {
         const result = await onSave(item.id, { videoId: null, videoTitle: null });
         if (result.ok) {
+          if (result.item) setBaseItem(result.item);
           const persistedExtras = item.extraVideoIds ?? [];
           setVideoInput(persistedExtras[0] ?? "");
           setVideoTitle("");
@@ -555,6 +668,17 @@ function ItemDetailForm({
           <h3 className="mt-1 truncate font-display text-base text-ink">
             {categoryName}
           </h3>
+          {liveItem.editedAt ? (
+            <p className="mt-0.5 font-sans text-[11px] text-muted">
+              Editado{liveItem.editedBy ? ` por ${liveItem.editedBy}` : ""} {formatEditedAgo(liveItem.editedAt)}
+            </p>
+          ) : null}
+          {othersEditing.length > 0 ? (
+            <p className="mt-1 inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2 py-0.5 font-sans text-[11px] font-semibold text-emerald-800">
+              <span aria-hidden="true" className="size-1.5 rounded-full bg-emerald-500" />
+              {othersEditing.join(", ")} também {othersEditing.length === 1 ? "está" : "estão"} com este item aberto
+            </p>
+          ) : null}
         </div>
         <span
           className={`shrink-0 rounded-full px-2.5 py-1 font-sans text-[11px] font-semibold ${
@@ -567,7 +691,41 @@ function ItemDetailForm({
         </span>
       </div>
 
+      {showRemoteNotice ? (
+        <div
+          role="status"
+          className="mt-3 flex gap-2.5 rounded-xl border border-sky-200 bg-sky-50 p-3 font-sans text-[13px] leading-snug text-navy-deep"
+        >
+          <span aria-hidden="true" className="grid size-5 shrink-0 place-items-center rounded-full bg-navy-light text-[11px] font-black text-white">
+            i
+          </span>
+          <div>
+            <b className="block">
+              Este item foi alterado{liveItem.editedBy ? ` por ${liveItem.editedBy}` : " em outro lugar"} há instantes.
+            </b>
+            As suas mudanças ainda não salvas continuam aqui.
+            <div className="mt-2 flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={onReload}
+                className="rounded-lg bg-navy-deep px-3 py-1.5 text-xs font-semibold text-paper hover:bg-navy-light"
+              >
+                Ver a versão nova
+              </button>
+              <button
+                type="button"
+                onClick={() => setDismissedRemoteAt(liveItem.editedAt ?? null)}
+                className="rounded-lg border border-line bg-white px-3 py-1.5 text-xs font-semibold text-navy-deep hover:bg-surface"
+              >
+                Continuar editando
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
       <form
+        ref={formRef}
         onSubmit={handleSubmit}
         aria-busy={formBusy}
         className={`-mx-2 mt-2 space-y-4 rounded-2xl px-2 py-2 transition-[background-color,box-shadow] duration-500 ${
@@ -1119,6 +1277,66 @@ function ItemDetailForm({
           </div>
         ) : null}
 
+        {conflict ? (
+          <div
+            role="alert"
+            className="flex gap-2.5 rounded-xl border border-gold-deep bg-amber-50 p-3 font-sans text-[13px] leading-snug text-amber-950"
+          >
+            <span aria-hidden="true" className="grid size-5 shrink-0 place-items-center rounded-full bg-gold-deep text-[11px] font-black text-white">
+              !
+            </span>
+            <div className="min-w-0 flex-1">
+              <b className="block">
+                Não salvamos para não apagar a mudança feita
+                {conflict.editedBy ? ` por ${conflict.editedBy}` : " em outro lugar"}.
+              </b>
+              Compare e escolha qual versão fica.
+              <div className="mt-2 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowCompare((value) => !value)}
+                  className="rounded-lg bg-navy-deep px-3 py-1.5 text-xs font-semibold text-paper hover:bg-navy-light"
+                >
+                  {showCompare ? "Esconder comparação" : "Comparar versões"}
+                </button>
+                <button
+                  type="button"
+                  disabled={formBusy}
+                  onClick={() => {
+                    forceNextSaveRef.current = true;
+                    formRef.current?.requestSubmit();
+                  }}
+                  className="rounded-lg border border-line bg-white px-3 py-1.5 text-xs font-semibold text-navy-deep hover:bg-surface disabled:opacity-50"
+                >
+                  Salvar a minha mesmo assim
+                </button>
+                <button
+                  type="button"
+                  onClick={onReload}
+                  className="rounded-lg px-2 py-1.5 text-xs font-semibold text-amber-900 underline underline-offset-2"
+                >
+                  Ficar com a outra
+                </button>
+              </div>
+              {showCompare ? (
+                <ConflictCompare
+                  mine={{
+                    title: title.trim(),
+                    subtitle: draftSubtitle,
+                    notes: notes.trim(),
+                    answerItems: draftAnswerItems,
+                    videoId: normalizedDraftVideoId,
+                    imageUrl: normalizedDraftImageUrl,
+                    beltSlug,
+                  }}
+                  theirs={conflict}
+                  belts={belts}
+                />
+              ) : null}
+            </div>
+          </div>
+        ) : null}
+
         <button
           type="submit"
           disabled={
@@ -1206,10 +1424,16 @@ export default function ItemDetailPanel({
   blobConfigured,
   isSaving = false,
   syncRevision = 0,
+  trackRemoteChanges = false,
+  othersEditing = [],
+  onEditingChange,
   onSave,
   onArchive,
   onSessionExpired,
 }: ItemDetailPanelProps) {
+  const [reloadTick, setReloadTick] = useState(0);
+  const handleReload = useCallback(() => setReloadTick((tick) => tick + 1), []);
+
   if (!item) {
     return (
       <aside className="rounded-2xl border border-line bg-white p-6 shadow-sm">
@@ -1225,8 +1449,12 @@ export default function ItemDetailPanel({
 
   return (
     <ItemDetailForm
-      key={`${item.id}-${syncRevision}`}
+      key={`${item.id}-${syncRevision}-${reloadTick}`}
       item={item}
+      trackRemoteChanges={trackRemoteChanges}
+      othersEditing={othersEditing}
+      onEditingChange={onEditingChange}
+      onReload={handleReload}
       belts={belts}
       categoryName={categoryName}
       answerStyle={answerStyle}

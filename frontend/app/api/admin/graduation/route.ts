@@ -2,7 +2,10 @@ import { revalidatePath } from "next/cache";
 import { parseGraduationAdminAction } from "@/lib/graduation/actions";
 import {
   executeGraduationAdminAction,
+  GraduationConflictError,
   GraduationDatabaseUnavailableError,
+  normalizeActorName,
+  readGraduationRevision,
   isGraduationDatabaseConfigured,
   readGraduationCurriculumFromDb,
 } from "@/lib/graduation/db";
@@ -12,6 +15,15 @@ import { hasValidAdminSession, isSameOriginRequest } from "@/lib/open-andrade/ad
 export const runtime = "nodejs";
 
 const NO_STORE_HEADERS = { "Cache-Control": "no-store" };
+
+function decodeHeader(value: string | null): string | null {
+  if (!value) return null;
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return null;
+  }
+}
 
 export async function GET(request: Request) {
   if (!hasValidAdminSession(request)) {
@@ -29,10 +41,14 @@ export async function GET(request: Request) {
   }
 
   try {
-    const curriculum = await readGraduationCurriculumFromDb();
+    const [curriculum, revision] = await Promise.all([
+      readGraduationCurriculumFromDb(),
+      readGraduationRevision(),
+    ]);
     return Response.json(
       {
         curriculum,
+        revision,
         blobConfigured: Boolean(process.env.BLOB_READ_WRITE_TOKEN),
       },
       { status: 200, headers: NO_STORE_HEADERS },
@@ -80,16 +96,25 @@ export async function POST(request: Request) {
 
   try {
     const action = parseGraduationAdminAction(body);
-    const curriculum = await executeGraduationAdminAction(action);
+    const actor = normalizeActorName(decodeHeader(request.headers.get("x-admin-name")));
+    const curriculum = await executeGraduationAdminAction(action, { actor });
+    const revision = await readGraduationRevision();
     revalidatePath("/graduacao");
     return Response.json(
       {
         curriculum,
+        revision,
         blobConfigured: Boolean(process.env.BLOB_READ_WRITE_TOKEN),
       },
       { status: 200, headers: NO_STORE_HEADERS },
     );
   } catch (error) {
+    if (error instanceof GraduationConflictError) {
+      return Response.json(
+        { error: error.message, conflict: true, current: error.current },
+        { status: 409, headers: NO_STORE_HEADERS },
+      );
+    }
     if (error instanceof GraduationValidationError) {
       return Response.json(
         { error: error.message },

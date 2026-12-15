@@ -60,6 +60,9 @@ import ArchiveTab from "./ArchiveTab";
 import CategoryManagerTab from "./CategoryManagerTab";
 import DanManagerTab from "./DanManagerTab";
 import LearningTab from "./LearningTab";
+import { AdminNameDialog, PresenceBadge } from "./AdminPresence";
+import { useAdminSync } from "./useAdminSync";
+import { formatEditedAgo, readAdminName, saveAdminName } from "@/lib/graduation/admin-identity";
 import ItemDetailPanel, {
   type ItemSaveResult,
   type ItemUpdatePatch,
@@ -75,7 +78,7 @@ type GraduationAdminClientProps = {
 
 type DatabaseActionResult =
   | { ok: true; curriculum: GraduationCurriculum }
-  | { ok: false; error: string; unauthorized?: boolean };
+  | { ok: false; error: string; unauthorized?: boolean; conflict?: boolean; current?: GraduationItem | null };
 
 const inputClass =
   "min-h-11 w-full rounded-xl border border-line bg-white px-3.5 py-2.5 font-sans text-sm text-ink outline-none transition focus:border-navy-light focus:ring-2 focus:ring-navy-light/15 disabled:cursor-not-allowed disabled:bg-surface/70 disabled:opacity-65";
@@ -264,6 +267,10 @@ export default function GraduationAdminClient({
   const resetDialogRef = useRef<HTMLDialogElement | null>(null);
   const isLocalWriteRef = useRef(false);
   const isSavingRef = useRef(false);
+  const setKnownRevisionRef = useRef<(revision: number | undefined) => void>(() => {});
+  const [adminName, setAdminName] = useState("");
+  const [nameDialogOpen, setNameDialogOpen] = useState(false);
+  const [itemEditing, setItemEditing] = useState(false);
   const sessionExpiredRef = useRef(false);
 
   useEffect(() => {
@@ -395,6 +402,41 @@ export default function GraduationAdminClient({
     return bucketItems[0];
   }, [bucketItems, selectedItemId]);
 
+  // Vários lugares com o Construtor aberto: quem está online e conteúdo sempre atualizado.
+  const syncEnabled = persistenceMode === "database" && !sessionExpired;
+  const adminSync = useAdminSync({
+    enabled: syncEnabled,
+    name: adminName,
+    itemId: activeTab === "editor" ? (effectiveSelectedItem?.id ?? null) : null,
+    editing: activeTab === "editor" && itemEditing,
+    isBusy: () => isSavingRef.current,
+    onRemoteCurriculum: (next, nextBlobConfigured) => {
+      setCurriculum(next);
+      if (typeof nextBlobConfigured === "boolean") setIsBlobConfigured(nextBlobConfigured);
+    },
+  });
+  useEffect(() => {
+    setKnownRevisionRef.current = adminSync.setKnownRevision;
+  }, [adminSync.setKnownRevision]);
+
+  // Nome salvo no aparelho; pergunta uma vez quando ainda não há.
+  useEffect(() => {
+    if (persistenceMode !== "database") return;
+    queueMicrotask(() => {
+      const stored = readAdminName();
+      setAdminName(stored);
+      if (!stored) setNameDialogOpen(true);
+    });
+  }, [persistenceMode]);
+
+  const othersOnSelectedItem = useMemo(
+    () =>
+      adminSync.others
+        .filter((entry) => effectiveSelectedItem && entry.itemId === effectiveSelectedItem.id)
+        .map((entry) => entry.name.trim() || "Outra pessoa"),
+    [adminSync.others, effectiveSelectedItem],
+  );
+
   const commitCurriculum = useCallback(
     (
       next: GraduationCurriculum,
@@ -450,6 +492,7 @@ export default function GraduationAdminClient({
 
       try {
         const payload = await runAdminGraduationAction(action);
+        setKnownRevisionRef.current(payload.revision);
         setCurriculum(payload.curriculum);
         setIsBlobConfigured(payload.blobConfigured);
         sessionExpiredRef.current = false;
@@ -467,6 +510,9 @@ export default function GraduationAdminClient({
           setSessionExpired(true);
           setErrorMessage("");
           return { ok: false, error: message, unauthorized: true };
+        }
+        if (error instanceof GraduationApiError && error.conflict) {
+          return { ok: false, error: message, conflict: true, current: error.current };
         }
         if (options?.showTopError !== false) {
           setErrorMessage(message);
@@ -579,6 +625,7 @@ export default function GraduationAdminClient({
   async function handleSaveItem(
     itemId: string,
     patch: ItemUpdatePatch,
+    options?: { expectedEditedAt?: string | null; force?: boolean },
   ): Promise<ItemSaveResult> {
     const previousItem = curriculum.items.find((entry) => entry.id === itemId);
     const movedBelt = Boolean(
@@ -595,7 +642,15 @@ export default function GraduationAdminClient({
           : ""; // O próprio painel do item mostra "Salvando..." e "Salvo".
 
       const result = await executeDatabaseAction(
-        { type: "update-item", itemId, patch },
+        {
+          type: "update-item",
+          itemId,
+          patch,
+          ...(options && options.expectedEditedAt !== undefined
+            ? { expectedEditedAt: options.expectedEditedAt }
+            : {}),
+          ...(options?.force ? { force: true } : {}),
+        },
         notice,
         { showTopError: false },
       );
@@ -605,10 +660,10 @@ export default function GraduationAdminClient({
           setSelectedBeltSlug(patch.beltSlug);
           setSelectedItemId(itemId);
         }
-        return { ok: true };
+        return { ok: true, item: result.curriculum.items.find((entry) => entry.id === itemId) };
       }
 
-      return { ok: false, error: result.error };
+      return { ok: false, error: result.error, conflict: result.conflict, current: result.current };
     }
 
     try {
@@ -1170,6 +1225,15 @@ export default function GraduationAdminClient({
           </div>
 
           <div className="flex flex-wrap items-center gap-4">
+            {syncEnabled ? (
+              <PresenceBadge
+                presence={adminSync.presence}
+                clientId={adminSync.clientId}
+                myName={adminName}
+                lastSyncAt={adminSync.lastSyncAt}
+                onChangeName={() => setNameDialogOpen(true)}
+              />
+            ) : null}
             <Link
               href="/admin"
               className="font-sans text-xs font-semibold text-white/80 underline decoration-white/25 underline-offset-4 transition hover:text-paper sm:text-sm"
@@ -1179,6 +1243,16 @@ export default function GraduationAdminClient({
           </div>
         </div>
       </header>
+
+      <AdminNameDialog
+        open={nameDialogOpen}
+        initialName={adminName}
+        onSave={(name) => {
+          setAdminName(saveAdminName(name));
+          setNameDialogOpen(false);
+        }}
+        onClose={() => setNameDialogOpen(false)}
+      />
 
       <main className="mx-auto max-w-[1440px] px-4 py-6 sm:px-8 sm:py-8">
         <div className="flex flex-col gap-5 border-b border-line pb-5">
@@ -1510,6 +1584,14 @@ export default function GraduationAdminClient({
                                       {item.subtitle}
                                     </span>
                                   ) : null}
+                                  {item.editedAt ? (
+                                    <span
+                                      className="mt-0.5 block font-sans text-[10px] text-muted/80"
+                                      title={item.editedBy ? `Editado por ${item.editedBy}` : undefined}
+                                    >
+                                      Editado {formatEditedAgo(item.editedAt)}
+                                    </span>
+                                  ) : null}
 
                                   {item.videoId || item.imageUrl || item.notes.trim() ? (
                                     <span className="mt-1.5 flex flex-wrap items-center gap-1.5">
@@ -1586,6 +1668,9 @@ export default function GraduationAdminClient({
                 blobConfigured={isBlobConfigured}
                 isSaving={isSaving || sessionExpired}
                 syncRevision={syncRevision}
+                trackRemoteChanges={persistenceMode === "database"}
+                othersEditing={othersOnSelectedItem}
+                onEditingChange={setItemEditing}
                 onSave={handleSaveItem}
                 onArchive={handleArchiveItem}
                 onSessionExpired={() => {

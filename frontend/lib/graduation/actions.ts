@@ -64,6 +64,10 @@ export type GraduationAdminAction =
   | {
       type: "update-item";
       itemId: string;
+      /** editedAt do item quando a edição começou; diferente no banco = conflito. */
+      expectedEditedAt?: string | null;
+      /** Salvar mesmo assim, por cima da versão de outra pessoa. */
+      force?: boolean;
       patch: {
         beltSlug?: BeltSlug;
         title?: string;
@@ -402,6 +406,10 @@ export function parseGraduationAdminAction(raw: unknown): GraduationAdminAction 
         type: "update-item",
         itemId: requireNonEmptyString(payload.itemId, "Identificador do movimento inválido."),
         patch,
+        ...(payload.expectedEditedAt === null || typeof payload.expectedEditedAt === "string"
+          ? { expectedEditedAt: payload.expectedEditedAt }
+          : {}),
+        ...(payload.force === true ? { force: true } : {}),
       };
     }
 

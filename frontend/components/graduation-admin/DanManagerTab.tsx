@@ -1,5 +1,6 @@
 "use client";
 
+import { formatEditedAgo } from "@/lib/graduation/admin-identity";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { BeltBadge } from "@/components/graduation/BeltBadge";
 import type { BeltSlug, GraduationBelt, GraduationCurriculum } from "@/lib/graduation/types";
@@ -161,6 +162,11 @@ export default function DanManagerTab({
                     </span>
                   </div>
                   <p className="mt-1 font-sans text-xs text-muted">{belt.grade}</p>
+                  {belt.editedAt ? (
+                    <p className="mt-0.5 font-sans text-[11px] text-muted">
+                      Editado{belt.editedBy ? ` por ${belt.editedBy}` : ""} {formatEditedAgo(belt.editedAt)}
+                    </p>
+                  ) : null}
                 </div>
                 <span className="shrink-0 rounded-full border border-line bg-white px-2.5 py-1 font-sans text-xs font-medium tabular-nums text-ink">
                   {formatItemLabel(counts.active, "ativo", "ativos")}
