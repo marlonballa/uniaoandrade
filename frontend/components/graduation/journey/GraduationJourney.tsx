@@ -6,8 +6,12 @@ import { BELT_PIXEL_COLORS, buildJourneyPhases } from "@/lib/graduation/journey"
 import { loadStoredCurriculum, subscribeCurriculumChanges } from "@/lib/graduation/storage";
 import type { GraduationBelt, GraduationCurriculum } from "@/lib/graduation/types";
 import type { GraduationPersistenceMode } from "@/lib/graduation/db";
-import { PhasePlayer } from "./PhasePlayer";
+import { biomeForBelt } from "@/lib/graduation/journey-art";
+import { hashText, useGameArt } from "./gameArt";
+import { stopMusic, toggleMusic, toggleSound, useGameSound, sfx } from "./gameSound";
+import { PhasePlayer, type PhaseResult } from "./PhasePlayer";
 import { PixelMap, type MapStop } from "./PixelMap";
+import { DuelScene, TitleScene, WorldScenery } from "./Scenes";
 import { pixelFontClasses } from "./pixelFonts";
 
 type Step = "world" | "menu" | "map" | "phase";
@@ -59,6 +63,17 @@ export default function GraduationJourney({
   const [phaseIndex, setPhaseIndex] = useState(0);
   const [cleared, setCleared] = useState<Set<string>>(() => new Set());
   const [phaseRun, setPhaseRun] = useState(0);
+  /** Abertura só para quem chega sem faixa escolhida. */
+  const [showTitle, setShowTitle] = useState(!validInitial);
+  /** Ki, estrelas e fase recém-concluída valem só nesta visita: nada é salvo. */
+  const [ki, setKi] = useState(0);
+  const [stars, setStars] = useState<Record<string, number>>({});
+  const [justCleared, setJustCleared] = useState<number | null>(null);
+  const art = useGameArt();
+  const sound = useGameSound();
+  useEffect(() => stopMusic, []);
+  const addKi = useCallback((amount: number) => setKi((value) => Math.min(100, value + amount)), []);
+  const totalStars = Object.values(stars).reduce((sum, value) => sum + value, 0);
   const helpRef = useRef<HTMLDialogElement>(null);
   const mainRef = useRef<HTMLDivElement>(null);
   const narrow = useSyncExternalStore(subscribeNarrow, readNarrow, () => false);
@@ -111,11 +126,17 @@ export default function GraduationJourney({
     return () => window.removeEventListener("popstate", onPop);
   }, [belts]);
 
-  const markCleared = useCallback(() => {
-    const id = phases[phaseIndex]?.category.id;
-    if (!id) return;
-    setCleared((current) => (current.has(id) ? current : new Set(current).add(id)));
-  }, [phases, phaseIndex]);
+  const markCleared = useCallback(
+    (result: PhaseResult) => {
+      const id = phases[phaseIndex]?.category.id;
+      if (!id) return;
+      setCleared((current) => (current.has(id) ? current : new Set(current).add(id)));
+      setStars((current) => ({ ...current, [id]: Math.max(current[id] ?? 0, result.stars) }));
+      setJustCleared(phaseIndex);
+    },
+    [phases, phaseIndex],
+  );
+  const biome = belt ? biomeForBelt(belt.beltColor) : biomeForBelt("green");
 
   const treinarHref = belt ? `/graduacao/treinar?faixa=${encodeURIComponent(belt.slug)}` : "/graduacao/treinar";
   const simuladoHref = `${treinarHref}${belt ? "&" : "?"}modo=simulado`;
@@ -162,14 +183,55 @@ export default function GraduationJourney({
             ))}
           </nav>
           <span className="flex-1" />
-          <button type="button" className="px-chip" onClick={() => helpRef.current?.showModal()}>
-            ? Como funciona
+          <span className="px-chip !gap-1.5" title="Energia Ki desta visita" aria-label={`Energia Ki: ${ki} de 100`}>
+            <span className="px-title text-[8px] text-[#7cf3ff]" aria-hidden="true">KI</span>
+            <span className="px-ki" aria-hidden="true">
+              <i style={{ width: `${ki}%` }} />
+            </span>
+          </span>
+          <span className="px-chip" title="Estrelas desta visita" aria-label={`${totalStars} estrelas`}>
+            <i className="px-star" aria-hidden="true" />
+            {totalStars}
+          </span>
+          <button type="button" className="px-chip" aria-pressed={sound.sound} onClick={toggleSound}>
+            Som
+          </button>
+          <button type="button" className="px-chip" aria-pressed={sound.music} onClick={toggleMusic}>
+            Música
+          </button>
+          <button type="button" className="px-chip" aria-label="Como funciona" onClick={() => helpRef.current?.showModal()}>
+            ?<span className="max-sm:hidden">Como funciona</span>
           </button>
         </div>
       </div>
 
       <div ref={mainRef} className="mx-auto max-w-[1080px] scroll-mt-24 px-4 pt-6 pb-16">
-        {step === "world" ? (
+        {step === "world" && showTitle ? (
+          <div className="grid min-h-[60svh] place-items-center content-center gap-6 py-6 text-center">
+            <h1 className="px-title text-[clamp(22px,5.4vw,44px)] leading-[1.4] text-[var(--px-gold)] [text-shadow:4px_4px_0_var(--px-red),8px_8px_0_#000]">
+              JORNADA
+              <span className="mt-2 block text-[0.4em] text-white [text-shadow:3px_3px_0_#000]">DA GRADUAÇÃO</span>
+            </h1>
+            {art ? <TitleScene art={art} biome={biomeForBelt("green")} /> : <div className="aspect-[120/56] w-[min(360px,80vw)]" />}
+            <button
+              type="button"
+              className="px-btn px-btn--gold"
+              autoFocus
+              onClick={() => {
+                sfx.start();
+                setShowTitle(false);
+              }}
+            >
+              Começar ▶
+            </button>
+            <p className="max-w-[44ch] text-[16px] text-[var(--px-muted)]">
+              Escolha sua faixa, atravesse o mapa fase por fase e enfrente o Mestre no final. Sem cadastro e sem placar: o que
+              você conquista vale só nesta visita.
+            </p>
+          </div>
+        ) : null}
+
+        {step === "world" && !showTitle ? (
           <>
             <h1 className="px-h1">ESCOLHA SEU MUNDO</h1>
             <p className="mt-1 mb-6 text-[18px] text-[var(--px-muted)]">Qual faixa você vai buscar no próximo exame?</p>
@@ -178,16 +240,32 @@ export default function GraduationJourney({
                 <li key={entry.slug}>
                   <button
                     type="button"
-                    className="px-box flex h-full w-full flex-col items-start gap-2.5 p-3 text-left transition-transform hover:-translate-y-0.5 sm:flex-row sm:items-center sm:gap-3.5 sm:p-3.5 motion-reduce:transition-none"
+                    className="px-box flex h-full w-full flex-col overflow-hidden text-left transition-transform hover:-translate-y-0.5 motion-reduce:transition-none"
                     onClick={() => {
-                      setMapAt(0);
-                      setCleared(new Set());
+                      sfx.start();
+                      if (entry.slug !== beltSlug) {
+                        setMapAt(0);
+                        setCleared(new Set());
+                        setStars({});
+                        setJustCleared(null);
+                      }
                       navigate("menu", entry.slug);
                     }}
                   >
-                    <PixelBelt belt={entry} />
-                    <span>
-                      <span className="px-title block text-[10px] text-[var(--px-gold)]">MUNDO {index + 1}</span>
+                    {art ? (
+                      <WorldScenery
+                        art={art}
+                        biome={biomeForBelt(entry.beltColor)}
+                        seed={hashText(entry.slug)}
+                        belt={(BELT_PIXEL_COLORS[entry.beltColor] ?? BELT_PIXEL_COLORS.white).main}
+                      />
+                    ) : (
+                      <span className="block aspect-[128/48] w-full bg-[#2a3290]" />
+                    )}
+                    <span className="block p-3 sm:p-3.5">
+                      <span className="px-title block text-[9px] leading-[1.7] text-[var(--px-gold)]">
+                        MUNDO {index + 1} · {biomeForBelt(entry.beltColor).name.toUpperCase()}
+                      </span>
                       <strong className="block text-[17px] sm:text-[20px]">{entry.name}</strong>
                       <small className="text-[15px] text-[var(--px-muted)]">{entry.grade}</small>
                     </span>
@@ -242,7 +320,9 @@ export default function GraduationJourney({
 
         {step === "map" && belt ? (
           <>
-            <h1 className="px-h1">MAPA DA FAIXA {belt.name.toUpperCase()}</h1>
+            <h1 className="px-h1">
+              {belt.name.toUpperCase()} · {biome.name.toUpperCase()}
+            </h1>
             <div className="mt-2 mb-4">
               <button type="button" className="px-chip" aria-pressed={onlyNew} onClick={() => setOnlyNew((value) => !value)}>
                 <i className="px-switch" aria-hidden="true" />
@@ -255,13 +335,37 @@ export default function GraduationJourney({
               </p>
             ) : (
               <>
-                <PixelMap stops={stops} current={at} narrow={narrow} belt={beltColors} onSelect={setMapAt} />
+                {art ? (
+                  <PixelMap
+                    art={art}
+                    biome={biome}
+                    seed={hashText(belt.slug)}
+                    stops={stops}
+                    current={at}
+                    narrow={narrow}
+                    flag={beltColors.main}
+                    justCleared={justCleared}
+                    onSelect={(index) => {
+                      sfx.tap();
+                      setMapAt(index);
+                    }}
+                  />
+                ) : (
+                  <div className="px-box grid aspect-[2/1] place-items-center text-[16px] text-[var(--px-muted)]">Carregando o mapa…</div>
+                )}
                 <div className="px-box mt-6 flex flex-wrap items-center gap-4 p-4 sm:p-5">
                   {selectedPhase ? (
                     <>
                       <div className="min-w-0">
                         <h2 className="px-title text-[13px] text-[var(--px-gold)]">
                           FASE {at + 1} · {selectedPhase.category.name.toUpperCase()}
+                          {stars[selectedPhase.category.id] ? (
+                            <span className="ml-2 inline-flex gap-1 align-middle" aria-label={`${stars[selectedPhase.category.id]} estrelas`}>
+                              {Array.from({ length: stars[selectedPhase.category.id] }, (_, k) => (
+                                <i key={k} className="px-star" />
+                              ))}
+                            </span>
+                          ) : null}
                         </h2>
                         <span className="text-[16px] text-[var(--px-muted)]">
                           {selectedPhase.items.length} {selectedPhase.items.length === 1 ? "movimento" : "movimentos"}
@@ -273,19 +377,31 @@ export default function GraduationJourney({
                         type="button"
                         className="px-btn px-btn--red"
                         onClick={() => {
+                          sfx.start();
                           setPhaseIndex(at);
                           setPhaseRun((run) => run + 1);
+                          setJustCleared(null);
                           navigate("phase", belt.slug);
                         }}
                       >
-                        Entrar na fase ▶
+                        {cleared.has(selectedPhase.category.id) ? "Jogar de novo ▶" : "Entrar na fase ▶"}
                       </button>
                     </>
                   ) : (
                     <>
+                      {art ? (
+                        <div className="w-[140px] max-sm:hidden">
+                          <DuelScene art={art} />
+                        </div>
+                      ) : null}
                       <div>
-                        <h2 className="px-title text-[13px] text-[var(--px-gold)]">CHEFE FINAL · SIMULADO</h2>
-                        <span className="text-[16px] text-[var(--px-muted)]">Todas as categorias, com relógio.</span>
+                        <h2 className="px-title text-[13px] text-[var(--px-gold)]">CHEFE FINAL · O MESTRE</h2>
+                        <span className="text-[16px] text-[var(--px-muted)]">
+                          Simulado com todas as categorias e relógio.{" "}
+                          {cleared.size >= phases.length
+                            ? "Todas as fases concluídas: o dojang está aberto."
+                            : `Recomendado depois das fases (${cleared.size}/${phases.length}).`}
+                        </span>
                       </div>
                       <span className="flex-1" />
                       <Link href={simuladoHref} className="px-btn px-btn--gold">
@@ -302,9 +418,10 @@ export default function GraduationJourney({
         {step === "phase" && belt && phases[phaseIndex] ? (
           <PhasePlayer
             key={`${phases[phaseIndex].category.id}:${phaseRun}`}
+            art={art}
+            onKi={addKi}
             phase={phases[phaseIndex]}
             phaseNumber={phaseIndex + 1}
-            belt={beltColors}
             seed={phaseRun * 31 + phaseIndex}
             testHref={`${treinarHref}&categoria=${encodeURIComponent(phases[phaseIndex].category.id)}`}
             nextLabel={phases[phaseIndex + 1]?.category.name ?? null}
@@ -320,6 +437,14 @@ export default function GraduationJourney({
           />
         ) : null}
       </div>
+
+      <p className="mx-auto max-w-[1080px] px-4 pb-6 text-[13px] text-[var(--px-muted)]">
+        Arte e música:{" "}
+        <a className="underline" href="https://pixel-boy.itch.io/ninja-adventure-asset-pack" target="_blank" rel="noreferrer">
+          Ninja Adventure
+        </a>
+        , de Pixel-boy e AAA (licença CC0).
+      </p>
 
       <dialog
         ref={helpRef}
@@ -345,7 +470,11 @@ export default function GraduationJourney({
             <li>
               <b>Mapa:</b> as fases são as categorias cadastradas pela equipe. Entrou conteúdo novo, o mapa cresce sozinho.
             </li>
-            <li>Nada é salvo: as estrelas do mapa valem enquanto a página estiver aberta.</li>
+            <li>
+              <b>Ritmo da fase:</b> aprender, desafio relâmpago com tempo e combo, e no fim os blocos &ldquo;?&rdquo; para lembrar
+              o nome. Os acertos no relâmpago dão de 1 a 3 estrelas.
+            </li>
+            <li>Nada é salvo: Ki e estrelas valem enquanto a página estiver aberta.</li>
           </ul>
           <form method="dialog" className="mt-5">
             <button className="px-btn px-btn--gold">Entendi</button>

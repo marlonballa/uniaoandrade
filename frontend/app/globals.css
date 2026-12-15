@@ -942,9 +942,56 @@ body {
   font-size: 19px;
   box-shadow: inset -6px -6px 0 var(--px-gold-deep), inset 6px 6px 0 #fff6, 0 0 0 4px #000;
 }
+/* Jornada v2: mapa com ladrilhos, HUD da visita e efeitos (game feel). */
+.px-mapnode { position: absolute; transform: translate(-50%, -50%); width: 44px; height: 44px; border: 0; background: transparent; }
+.px-mapnode--boss { width: 64px; height: 76px; }
+.px-maplabel {
+  position: absolute;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  font: 600 13px/1.2 var(--px-body);
+  background: #060920d9;
+  color: #fff;
+  padding: 3px 6px;
+  box-shadow: 0 0 0 2px #000;
+  pointer-events: none;
+}
+.px-maplabel[data-done] { color: var(--px-gold); }
+.px-maplabel[data-on] { background: var(--px-gold); color: var(--px-deep); }
+.px-maplabel[data-boss] { background: #3a1a5a; }
+.px-maplabel[data-boss][data-on] { background: #c77dff; color: #fff; }
+@media (max-width: 760px) { .px-maplabel { font-size: 12px; padding: 2px 5px; } }
+.px-ki { display: inline-block; width: clamp(54px, 10vw, 120px); height: 10px; background: #000; box-shadow: 0 0 0 2px #3b4290; position: relative; }
+.px-ki i { position: absolute; inset: 0 auto 0 0; background: linear-gradient(90deg, #4fd1ff, #7cf3ff); transition: width 400ms steps(8); }
+.px-star { display: inline-block; width: 14px; height: 14px; background: var(--px-gold); clip-path: polygon(50% 0, 62% 36%, 100% 38%, 70% 60%, 80% 100%, 50% 76%, 20% 100%, 30% 60%, 0 38%, 38% 36%); }
+.px-bigstar { display: inline-block; width: 58px; height: 58px; background: var(--px-gold); clip-path: polygon(50% 0, 62% 36%, 100% 38%, 70% 60%, 80% 100%, 50% 76%, 20% 100%, 30% 60%, 0 38%, 38% 36%); transform: scale(0); animation: px-starin 350ms steps(4) forwards; }
+.px-bigstar[data-off] { background: #3b4290; }
+@keyframes px-starin { 60% { transform: scale(1.35); } to { transform: scale(1); } }
+.px-timer { height: 10px; background: #000; box-shadow: 0 0 0 2px #3b4290; }
+.px-timer i { display: block; height: 100%; background: var(--px-gold); transform-origin: left; animation: px-timer linear forwards; }
+.px-timer i[data-stopped] { animation-play-state: paused; }
+@keyframes px-timer { from { transform: scaleX(1); } to { transform: scaleX(0); background: var(--px-red); } }
+.px-qbox {
+  display: grid; place-items: center; width: 96px; height: 96px; margin: 14px auto 12px; border: 0;
+  background: var(--px-gold); color: #7a4a00; font: 34px var(--px-title);
+  box-shadow: inset -6px -6px 0 var(--px-gold-deep), inset 6px 6px 0 #fff6, 0 0 0 4px #000;
+}
+.px-qblock--hit { animation: px-bump 250ms steps(4); }
+@keyframes px-bump { 40% { transform: translateY(-14px); } }
+.px-flash { animation: px-flash 180ms steps(2); }
+@keyframes px-flash { 50% { filter: brightness(1.8); } }
+.px-shake { animation: px-shake 250ms steps(5); }
+.px-pop { animation: px-popin 300ms steps(3); }
+@keyframes px-popin { from { transform: scale(1.8); } }
+.px-burst { position: fixed; width: 8px; height: 8px; pointer-events: none; z-index: 60; animation: px-fly 600ms ease-out forwards; }
+@keyframes px-fly { to { transform: translate(var(--dx), var(--dy)); opacity: 0; } }
+.px-coin { position: fixed; left: 0; top: 0; width: 18px; height: 22px; z-index: 60; pointer-events: none; background: var(--px-gold); box-shadow: inset -3px -3px 0 var(--px-gold-deep), inset 3px 3px 0 #fff6, 0 0 0 2px #000; }
 @media (prefers-reduced-motion: reduce) {
   .px-btn { transition: none; }
   .px-option[data-result], .px-clear__hero, .px-clear__spark { animation: none; }
+  .px-bigstar { animation: none; transform: none; }
+  .px-timer i, .px-pop, .px-qblock--hit, .px-flash, .px-shake { animation-duration: 0s; }
+  .px-timer i { animation: none; }
 }
 
 /* Treino e simulado: os mesmos jogos, com acabamento de pixel (sem cantos arredondados). */
