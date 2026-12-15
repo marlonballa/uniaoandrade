@@ -788,3 +788,161 @@ body {
     display: none;
   }
 }
+
+/* ===================== Graduação em pixel art (mapa, fases, treino e simulado) ===================== */
+.pixel-ui,
+.pixel-game {
+  --px-deep: #060920;
+  --px-panel: #151b52;
+  --px-panel-2: #1a2060;
+  --px-edge: #3b4290;
+  --px-red: #d8413a;
+  --px-red-deep: #8f201c;
+  --px-gold: #ffcc3a;
+  --px-gold-deep: #b8860b;
+  --px-ok: #45d483;
+  --px-ink: #f4f1e6;
+  --px-muted: #a9acd0;
+  --px-title: var(--font-pixel-title, "Press Start 2P"), "Courier New", monospace;
+  --px-body: var(--font-pixel-body, "Pixelify Sans"), var(--font-space-grotesk, system-ui), sans-serif;
+}
+.pixel-ui {
+  font-family: var(--px-body);
+  color: var(--px-ink);
+  background: linear-gradient(#0b1036, #141c5c 70%, #24307a);
+  position: relative;
+  isolation: isolate;
+}
+.pixel-ui::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(2px 2px at 10% 20%, #fff8 50%, transparent),
+    radial-gradient(2px 2px at 70% 12%, #fff6 50%, transparent),
+    radial-gradient(2px 2px at 40% 70%, #fff5 50%, transparent),
+    radial-gradient(2px 2px at 85% 60%, #fff7 50%, transparent),
+    radial-gradient(2px 2px at 25% 85%, #fff4 50%, transparent);
+}
+.pixel-ui :where(button, a):focus-visible {
+  outline: 3px solid var(--px-gold);
+  outline-offset: 3px;
+}
+.px-title {
+  font-family: var(--px-title);
+  font-weight: 400;
+  line-height: 1.6;
+  letter-spacing: 0;
+}
+.px-h1 {
+  font-family: var(--px-title);
+  font-size: clamp(15px, 2.6vw, 22px);
+  line-height: 1.6;
+  color: #fff;
+  text-shadow: 3px 3px 0 #000;
+}
+.px-box {
+  background: var(--px-panel);
+  box-shadow:
+    0 -4px 0 0 #fff2, 0 4px 0 0 #000a, -4px 0 0 0 #fff2, 4px 0 0 0 #000a,
+    0 0 0 4px var(--px-deep), 0 0 0 8px var(--px-edge);
+}
+.px-btn {
+  border: 0;
+  padding: 12px 18px;
+  font-weight: 700;
+  font-size: 18px;
+  background: #2a3290;
+  color: var(--px-ink);
+  box-shadow: inset -4px -4px 0 #0007, inset 4px 4px 0 #fff2, 0 4px 0 #000;
+  transition: transform 50ms;
+}
+.px-btn:active:not(:disabled) {
+  transform: translateY(3px);
+  box-shadow: inset -4px -4px 0 #0007, inset 4px 4px 0 #fff2, 0 1px 0 #000;
+}
+.px-btn:disabled { opacity: 0.35; cursor: default; }
+.px-btn--red { background: var(--px-red); color: #fff; }
+.px-btn--gold { background: var(--px-gold); color: var(--px-deep); }
+.px-chip {
+  border: 0;
+  background: var(--px-panel-2);
+  color: var(--px-ink);
+  padding: 6px 10px;
+  font-size: 15px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  box-shadow: inset -3px -3px 0 #0006, inset 3px 3px 0 #fff1;
+}
+.px-chip[aria-current="step"], .px-chip[aria-pressed="true"] { background: var(--px-gold); color: var(--px-deep); font-weight: 700; }
+.px-chip:disabled { opacity: 0.35; cursor: default; }
+.px-switch { width: 34px; height: 18px; background: #454b8c; position: relative; box-shadow: 0 0 0 2px #000; flex: none; }
+.px-switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; background: #fff; }
+[aria-pressed="true"] > .px-switch { background: var(--px-ok); }
+[aria-pressed="true"] > .px-switch::after { left: 18px; }
+.px-chip[aria-pressed="true"]:has(.px-switch) { background: var(--px-panel-2); color: var(--px-ink); font-weight: 400; }
+.px-belt { width: 64px; height: 22px; position: relative; flex: none; box-shadow: inset 0 -4px 0 #0003, 0 0 0 3px #000; }
+.px-belt::after { content: ""; position: absolute; left: 24px; top: -6px; width: 16px; height: 34px; background: var(--knot); box-shadow: 0 0 0 3px #000, inset 0 -4px 0 #0003; }
+.px-node {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  border: 0;
+  width: clamp(36px, 6vw, 50px);
+  height: clamp(36px, 6vw, 50px);
+  display: grid;
+  place-items: center;
+  font-family: var(--px-title);
+  font-size: 12px;
+  background: var(--px-red);
+  color: #fff;
+  box-shadow: inset -5px -5px 0 #0006, inset 5px 5px 0 #fff3, 0 0 0 4px #000, 0 8px 0 4px #0006;
+}
+.px-node[data-done="true"] { background: var(--px-gold); color: var(--px-deep); }
+.px-node[data-current="true"] { outline: 3px dashed #fff; outline-offset: 6px; }
+.px-node--boss { background: #5b2a86; width: clamp(44px, 7vw, 60px); height: clamp(44px, 7vw, 60px); }
+.px-node__label {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  font: 600 14px var(--px-body);
+  background: #000c;
+  padding: 2px 6px;
+  color: #fff;
+  pointer-events: none;
+}
+.px-pips { display: flex; gap: 4px; flex-wrap: wrap; }
+.px-pips i { width: 14px; height: 14px; background: #2a3070; box-shadow: inset -3px -3px 0 #0006; }
+.px-pips i[data-state="on"] { background: var(--px-gold); }
+.px-pips i[data-state="seen"] { background: var(--px-ok); }
+.px-pips i[data-kind="challenge"] { transform: rotate(45deg) scale(0.8); }
+.px-new { display: inline-block; background: var(--px-red); color: #fff; font: 9px var(--px-title); padding: 4px 6px; vertical-align: middle; }
+.px-option { border: 0; text-align: left; padding: 14px 16px; font-size: 18px; background: #1f277a; color: var(--px-ink); box-shadow: inset -4px -4px 0 #0007, inset 4px 4px 0 #fff2; }
+.px-option[data-result="ok"] { background: #1f7a4a; }
+.px-option[data-result="wrong"] { background: #7a1f2a; }
+.px-qblock {
+  width: 100%;
+  border: 0;
+  padding: 26px 16px;
+  background: var(--px-gold);
+  color: var(--px-deep);
+  font-weight: 700;
+  font-size: 19px;
+  box-shadow: inset -6px -6px 0 var(--px-gold-deep), inset 6px 6px 0 #fff6, 0 0 0 4px #000;
+}
+@media (prefers-reduced-motion: reduce) {
+  .px-btn { transition: none; }
+}
+
+/* Treino e simulado: os mesmos jogos, com acabamento de pixel (sem cantos arredondados). */
+.pixel-game { font-family: var(--px-body); }
+.pixel-game :where(h1, h2, h3) { font-family: var(--px-title); font-weight: 400; letter-spacing: 0; line-height: 1.5; }
+.pixel-game :where(h1, h2) { font-size: clamp(14px, 2.2vw, 20px); }
+.pixel-game :where(h3) { font-size: 12px; }
+.pixel-game :where(*) { border-radius: 0 !important; }
+.pixel-game :where(.font-display) { font-family: var(--px-title); font-weight: 400; }
+.pixel-game :where(.font-sans) { font-family: var(--px-body); }
