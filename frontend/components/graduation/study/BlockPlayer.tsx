@@ -266,6 +266,8 @@ export default function BlockPlayer({
           categoryName={categoryName}
           beltName={beltName}
           cards={gotCards}
+          firstTryCorrect={summary.firstTryCorrect}
+          total={summary.total}
           elapsedMs={Math.max(0, (play.endedAt ?? play.startedAt) - play.startedAt)}
           bestCombo={stats.best}
           weakItems={weakItems}

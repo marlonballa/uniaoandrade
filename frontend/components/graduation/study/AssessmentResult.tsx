@@ -24,7 +24,7 @@ type AssessmentResultProps = {
 };
 
 export function formatClock(ms: number): string {
-  const seconds = Math.max(0, Math.round(ms / 1000));
+  const seconds = Math.max(0, Math.floor(ms / 1000));
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 }
 
@@ -140,7 +140,7 @@ export default function AssessmentResult({
                     target="_blank"
                     rel="noopener noreferrer"
                     aria-label={`Ver vídeo: ${item.title}`}
-                    className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full px-3 text-sm font-bold text-gold underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-paper"
+                    className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full px-3 text-sm font-bold text-gold underline underline-offset-4 focus-visible:outline-2! focus-visible:outline-offset-2! focus-visible:outline-paper!"
                   >
                     <GameIcon name="play" className="size-4" />
                     ver vídeo

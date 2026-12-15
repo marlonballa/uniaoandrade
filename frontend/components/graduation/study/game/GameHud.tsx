@@ -25,7 +25,7 @@ export function GameHud({ progress, onExit, combo, clockMs, progressLabel = "Pro
         type="button"
         aria-label="Sair"
         onClick={onExit}
-        className="grid size-11 shrink-0 place-items-center rounded-full border border-white/15 bg-white/7 text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-paper"
+        className="grid size-11 shrink-0 place-items-center rounded-full border border-white/15 bg-white/7 text-white focus-visible:outline-2! focus-visible:outline-offset-2! focus-visible:outline-paper!"
       >
         <GameIcon name="close" className="size-5" />
       </button>

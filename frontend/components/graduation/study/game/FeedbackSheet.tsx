@@ -71,7 +71,7 @@ export function FeedbackSheet({ open, correctLabel, videoId, onContinue }: Feedb
               <button
                 type="button"
                 onClick={() => setShowVideo(true)}
-                className="mt-2 inline-flex min-h-11 items-center text-sm font-bold text-gold underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-paper"
+                className="mt-2 inline-flex min-h-11 items-center text-sm font-bold text-gold underline underline-offset-4 focus-visible:outline-2! focus-visible:outline-offset-2! focus-visible:outline-paper!"
               >
                 Ver vídeo da técnica
               </button>

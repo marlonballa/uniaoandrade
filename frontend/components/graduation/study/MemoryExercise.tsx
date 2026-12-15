@@ -136,7 +136,7 @@ export default function MemoryExercise({
                 onClick={() => flip(index)}
                 aria-disabled={isMatched || undefined}
                 aria-label={faceUp ? card.text : `Carta ${index + 1}, virada para baixo`}
-                className="aspect-[3/4] min-h-[96px] w-full rounded-2xl [perspective:800px] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-paper"
+                className="aspect-[3/4] min-h-[96px] w-full rounded-2xl [perspective:800px] focus-visible:outline-2! focus-visible:outline-offset-4! focus-visible:outline-paper!"
               >
                 <span
                   className={`relative block size-full transition-transform duration-300 ease-[cubic-bezier(0.2,0.9,0.3,1)] [transform-style:preserve-3d] motion-reduce:transition-none ${

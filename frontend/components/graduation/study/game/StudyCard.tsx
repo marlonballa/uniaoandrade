@@ -4,6 +4,7 @@ import { useState, type CSSProperties } from "react";
 import { BeltBadge } from "@/components/graduation/BeltBadge";
 import type { CardArt, CardIconArt, StudyCardInfo } from "@/lib/graduation/study-cards";
 import { GameIcon } from "./GameIcons";
+import { isPlaceholderThumb } from "./InlineVideo";
 
 export type StudyCardSize = "sm" | "md" | "lg";
 
@@ -48,11 +49,15 @@ export function StudyCard({ card, size = "md", className = "", style }: StudyCar
     artNode = (
       // eslint-disable-next-line @next/next/no-img-element
       <img
-        src={`https://img.youtube.com/vi/${art.videoId}/hqdefault.jpg`}
+        src={`https://img.youtube.com/vi/${encodeURIComponent(art.videoId)}/hqdefault.jpg`}
         alt=""
         loading="lazy"
         onError={() => setFailedKey(key)}
-        className="size-full object-cover"
+        onLoad={(event) => {
+          if (isPlaceholderThumb(event)) setFailedKey(key);
+        }}
+        // hqdefault é 4:3 com tarjas pretas; a escala corta as tarjas (o pai tem overflow-hidden).
+        className="size-full scale-[1.34] object-cover"
       />
     );
   } else {

@@ -4,7 +4,7 @@ import type { CSSProperties } from "react";
 export function FloatingGain({ text, className = "", style }: { text: string; className?: string; style?: CSSProperties }) {
   return (
     <span
-      role="status"
+      aria-hidden="true"
       style={style}
       className={`pointer-events-none fixed whitespace-nowrap motion-reduce:hidden z-[90] font-display text-xl font-black text-gold motion-safe:animate-[game-float_0.9s_forwards] ${className}`.trim()}
     >

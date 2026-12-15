@@ -21,6 +21,10 @@ type BlockSummaryProps = {
   beltName: string;
   /** Cartas distintas acertadas ao menos uma vez no bloco. */
   cards: readonly StudyCardInfo[];
+  /** Itens do bloco acertados na primeira tentativa. */
+  firstTryCorrect: number;
+  /** Total de itens do bloco. */
+  total: number;
   elapsedMs: number;
   bestCombo: number;
   weakItems: WeakItemView[];
@@ -30,7 +34,7 @@ type BlockSummaryProps = {
 };
 
 function formatElapsed(ms: number): string {
-  const total = Math.max(0, Math.round(ms / 1000));
+  const total = Math.max(0, Math.floor(ms / 1000));
   const seconds = total % 60;
   return `${Math.floor(total / 60)}:${seconds < 10 ? "0" : ""}${seconds}`;
 }
@@ -39,7 +43,7 @@ function Kpi({ value, label }: { value: string; label: string }) {
   return (
     <div className="rounded-2xl border border-white/15 bg-white/7 p-3">
       <b className="block font-display text-[22px] font-black tabular-nums">{value}</b>
-      <span className="text-xs opacity-75">{label}</span>
+      <span className="block text-xs leading-tight opacity-75">{label}</span>
     </div>
   );
 }
@@ -48,6 +52,8 @@ export default function BlockSummary({
   categoryName,
   beltName,
   cards,
+  firstTryCorrect,
+  total,
   elapsedMs,
   bestCombo,
   weakItems,
@@ -71,7 +77,7 @@ export default function BlockSummary({
       {cards.length > 0 ? <CardFan cards={cards} /> : null}
 
       <div className="my-1.5 mb-3.5 grid w-full grid-cols-3 gap-2.5">
-        <Kpi value={String(cards.length)} label="cartas" />
+        <Kpi value={`${firstTryCorrect}/${total}`} label="acertos de primeira" />
         <Kpi value={formatElapsed(elapsedMs)} label="tempo" />
         <Kpi value={String(bestCombo)} label="maior combo" />
       </div>
@@ -94,7 +100,7 @@ export default function BlockSummary({
                     target="_blank"
                     rel="noopener noreferrer"
                     aria-label={`Ver vídeo: ${weak.title}`}
-                    className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full px-3 text-sm font-bold text-gold underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-paper"
+                    className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full px-3 text-sm font-bold text-gold underline underline-offset-4 focus-visible:outline-2! focus-visible:outline-offset-2! focus-visible:outline-paper!"
                   >
                     <GameIcon name="play" className="size-4" />
                     ver vídeo

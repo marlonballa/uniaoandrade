@@ -6,6 +6,7 @@ import type { StudyCardInfo } from "@/lib/graduation/study-cards";
 import { FeedbackSheet } from "./game/FeedbackSheet";
 import { GameButton, type GameButtonState } from "./game/GameButton";
 import { GameIcon } from "./game/GameIcons";
+import { isPlaceholderThumb } from "./game/InlineVideo";
 import { QuestionCard } from "./game/QuestionCard";
 import { vibrate } from "./game/haptics";
 import {
@@ -92,7 +93,13 @@ export default function ChoiceExercise({
   }
 
   const announcement =
-    phase === "correct" ? "Correto" : phase === "registered" ? "Resposta registrada" : "";
+    phase === "correct"
+      ? "Correto"
+      : phase === "registered"
+        ? "Resposta registrada"
+        : phase === "wrong"
+          ? `Quase. Resposta certa: ${correctLabel}`
+          : "";
 
   const question = (
     <QuestionCard
@@ -205,7 +212,11 @@ function PickCard({
         alt=""
         loading="lazy"
         onError={() => setFailed(true)}
-        className="size-full object-cover"
+        onLoad={(event) => {
+          if (isPlaceholderThumb(event)) setFailed(true);
+        }}
+        // hqdefault é 4:3 com tarjas pretas; a escala corta as tarjas (o pai tem overflow-hidden).
+        className="size-full scale-[1.34] object-cover"
       />
     );
   } else if (card) {
@@ -226,7 +237,7 @@ function PickCard({
         onClick={(event) => onPick(event.currentTarget)}
         aria-disabled={locked || undefined}
         aria-label={label}
-        className={`flex aspect-[3/4] w-full flex-col rounded-[18px] border-[3px] bg-paper p-2.5 text-left text-ink shadow-[0_6px_0_rgb(0_0_0/0.45)] transition-transform duration-75 active:translate-y-1 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-paper ${PICK_BORDER[state]}`}
+        className={`flex aspect-[3/4] w-full flex-col rounded-[18px] border-[3px] bg-paper p-2.5 text-left text-ink shadow-[0_6px_0_rgb(0_0_0/0.45)] transition-transform duration-75 active:translate-y-1 motion-reduce:transition-none focus-visible:outline-2! focus-visible:outline-offset-4! focus-visible:outline-paper! ${PICK_BORDER[state]}`}
       >
         <span className="relative block min-h-0 w-full flex-1 overflow-hidden rounded-xl bg-surface">{art}</span>
         <span className="mt-1.5 flex min-h-6 items-center justify-between gap-2 text-xs font-bold">
@@ -243,7 +254,7 @@ function PickCard({
           {state === "wrong" ? <GameIcon name="cross" className="size-4 text-red" /> : null}
         </span>
       </button>
-      {videoId && !failed ? (
+      {videoId ? (
         playing ? (
           <iframe
             src={`https://www.youtube-nocookie.com/embed/${encodeURIComponent(videoId)}?rel=0&autoplay=1&mute=1&playsinline=1`}
@@ -256,7 +267,7 @@ function PickCard({
             type="button"
             onClick={() => setPlaying(true)}
             aria-label={`Ver vídeo da ${label}`}
-            className="absolute right-4 top-4 grid size-11 place-items-center rounded-full bg-red text-white shadow-[0_4px_0_var(--red-deep)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-paper"
+            className="absolute right-4 top-4 grid size-11 place-items-center rounded-full bg-red text-white shadow-[0_4px_0_var(--red-deep)] focus-visible:outline-[3px]! focus-visible:outline-offset-2! focus-visible:outline-navy-deep!"
           >
             <GameIcon name="play" className="size-5" />
           </button>

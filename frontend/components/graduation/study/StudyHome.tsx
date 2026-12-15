@@ -152,7 +152,7 @@ export default function StudyHome({
                 type="button"
                 aria-pressed={selected}
                 onClick={() => onSelectBelt(option.slug)}
-                className={`flex min-h-11 shrink-0 items-center gap-2 rounded-full border px-3.5 py-2 text-[13px] font-bold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-paper ${
+                className={`flex min-h-11 shrink-0 items-center gap-2 rounded-full border px-3.5 py-2 text-[13px] font-bold transition-colors focus-visible:outline-2! focus-visible:outline-offset-2! focus-visible:outline-paper! ${
                   selected
                     ? "border-paper bg-paper text-navy-deep"
                     : "border-white/15 bg-white/7 text-white hover:bg-white/12"
@@ -221,7 +221,7 @@ export default function StudyHome({
                       <button
                         type="button"
                         onClick={() => onStartBlock(block.categoryId)}
-                        className="group relative mb-4 flex min-h-11 w-full items-center gap-3.5 rounded-2xl text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-paper"
+                        className="group relative mb-4 flex min-h-11 w-full items-center gap-3.5 rounded-2xl text-left focus-visible:outline-2! focus-visible:outline-offset-2! focus-visible:outline-paper!"
                       >
                         <span
                           className={`grid h-[62px] w-[66px] shrink-0 place-items-center rounded-full transition-transform group-active:translate-y-1 ${
@@ -237,7 +237,8 @@ export default function StudyHome({
                             {block.title}
                           </span>
                           <span className="mt-1 block text-xs text-white/70">
-                            {block.newCount} {block.newCount === 1 ? "novo" : "novos"} + {block.totalCount - block.newCount} de faixas anteriores
+                            {block.newCount} {block.newCount === 1 ? "novo" : "novos"}
+                            {block.totalCount - block.newCount > 0 ? ` + ${block.totalCount - block.newCount} de faixas anteriores` : null}
                           </span>
                         </span>
                       </button>
@@ -249,7 +250,7 @@ export default function StudyHome({
                     type="button"
                     disabled={!testEnabled}
                     onClick={onStartTest}
-                    className="group relative flex min-h-11 w-full items-center gap-3.5 rounded-2xl text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-paper disabled:cursor-not-allowed disabled:opacity-60"
+                    className="group relative flex min-h-11 w-full items-center gap-3.5 rounded-2xl text-left focus-visible:outline-2! focus-visible:outline-offset-2! focus-visible:outline-paper! disabled:cursor-not-allowed disabled:opacity-60"
                   >
                     <span className="grid h-[62px] w-[66px] shrink-0 place-items-center rounded-[20px] bg-gold shadow-[0_6px_0_var(--gold-deep)] transition-transform group-active:translate-y-1">
                       <GameIcon name="trophy" className="size-7 text-navy-deep" />

@@ -1,7 +1,15 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type SyntheticEvent } from "react";
 import { GameIcon } from "./GameIcons";
+
+/**
+ * Vídeos removidos/privados não disparam onError: o YouTube devolve um placeholder 120x90.
+ * Trata essa miniatura minúscula como falha.
+ */
+export function isPlaceholderThumb(event: SyntheticEvent<HTMLImageElement>): boolean {
+  return event.currentTarget.naturalWidth <= 120;
+}
 
 /** Miniatura com botão de play; ao tocar, vira o vídeo (mudo, autoplay) no mesmo quadro. */
 export function InlineVideo({ videoId, title = "Vídeo da técnica", className = "" }: { videoId: string; title?: string; className?: string }) {
@@ -28,6 +36,9 @@ export function InlineVideo({ videoId, title = "Vídeo da técnica", className =
               alt=""
               loading="lazy"
               onError={() => setThumbFailed(true)}
+              onLoad={(event) => {
+                if (isPlaceholderThumb(event)) setThumbFailed(true);
+              }}
               className="absolute inset-0 size-full object-cover"
             />
           ) : null}
@@ -35,7 +46,7 @@ export function InlineVideo({ videoId, title = "Vídeo da técnica", className =
             type="button"
             onClick={() => setPlaying(true)}
             aria-label={`Reproduzir: ${title}`}
-            className="absolute inset-0 grid place-items-center bg-black/25 text-white focus-visible:outline-2 focus-visible:outline-offset-[-4px] focus-visible:outline-paper"
+            className="absolute inset-0 grid place-items-center bg-black/25 text-white focus-visible:outline-2! focus-visible:outline-offset-[-4px]! focus-visible:outline-paper!"
           >
             <span className="grid size-16 place-items-center rounded-full bg-red shadow-[0_5px_0_var(--red-deep)]">
               <GameIcon name="play" className="size-8" />

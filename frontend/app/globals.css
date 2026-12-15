@@ -726,12 +726,13 @@ body {
     }
   }
 
+  /* Usa a propriedade `translate` (não `transform`) para não sobrescrever o rotateY das cartas viradas. */
   @keyframes game-shake {
     25% {
-      transform: translateX(-7px);
+      translate: -7px 0;
     }
     75% {
-      transform: translateX(7px);
+      translate: 7px 0;
     }
   }
 

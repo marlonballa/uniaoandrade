@@ -11,7 +11,7 @@ export type GameButtonProps = {
 } & ButtonHTMLAttributes<HTMLButtonElement>;
 
 const BASE =
-  "relative inline-flex min-h-11 items-center justify-center gap-2 rounded-2xl border-2 font-bold transition-[transform,box-shadow] duration-75 motion-reduce:transition-none active:translate-y-1 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-paper disabled:cursor-not-allowed disabled:opacity-60";
+  "relative inline-flex min-h-11 items-center justify-center gap-2 rounded-2xl border-2 font-bold transition-[transform,box-shadow] duration-75 motion-reduce:transition-none active:translate-y-1 focus-visible:outline-2! focus-visible:outline-offset-4! focus-visible:outline-paper! disabled:cursor-not-allowed disabled:opacity-60";
 
 const SIZE: Record<GameButtonSize, string> = {
   md: "font-sans px-[18px] py-4 text-base",
@@ -29,7 +29,7 @@ const VARIANT: Record<GameButtonVariant, string> = {
 // Quando state !== "idle", o estado define sozinho todas as cores (sem classes de cor da variante).
 const STATE: Record<Exclude<GameButtonState, "idle">, string> = {
   correct:
-    "border-ok bg-ok text-white shadow-[0_5px_0_var(--ok-deep)] active:shadow-[0_1px_0_var(--ok-deep)]",
+    "border-ok bg-ok text-navy-deep shadow-[0_5px_0_var(--ok-deep)] active:shadow-[0_1px_0_var(--ok-deep)]",
   wrong:
     "border-red bg-red text-white shadow-[0_5px_0_var(--red-deep)] active:shadow-[0_1px_0_var(--red-deep)] motion-safe:animate-[game-shake_0.35s]",
   selected:

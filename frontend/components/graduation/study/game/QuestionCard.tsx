@@ -15,7 +15,13 @@ export type QuestionCardProps = {
 
 function QuestionImage({ url, alt }: { url: string; alt: string }) {
   const [failed, setFailed] = useState(false);
-  if (failed) return null;
+  if (failed) {
+    return (
+      <p role="note" className="mt-3 rounded-2xl bg-surface px-4 py-3 text-sm text-muted">
+        Imagem indisponível no momento. Responda pelo que você lembra.
+      </p>
+    );
+  }
   return (
     <div className="relative mt-3 aspect-video overflow-hidden rounded-2xl bg-navy-deep">
       {/* eslint-disable-next-line @next/next/no-img-element */}
