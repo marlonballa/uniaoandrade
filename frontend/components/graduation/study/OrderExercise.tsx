@@ -1,21 +1,35 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import type { OrderExercise as OrderExerciseData } from "@/lib/graduation/study-types";
+import { FeedbackSheet } from "./game/FeedbackSheet";
+import { GameButton, type GameButtonState } from "./game/GameButton";
+import { QuestionCard } from "./game/QuestionCard";
+import { vibrate } from "./game/haptics";
 import {
-  ExerciseFrame,
-  FeedbackPanel,
+  ADVANCE_MS,
+  DEFERRED_ADVANCE_MS,
+  ExerciseStage,
+  categoryNameOf,
   shuffleForExercise,
+  useLater,
   useResponseTimer,
   type ExerciseComponentProps,
+  type ExerciseResult,
 } from "./ExerciseShared";
+
+type Phase = "playing" | "correct" | "wrong" | "registered";
 
 export default function OrderExercise({
   exercise,
   feedbackMode,
   onAnswer,
+  cards,
+  onCorrect,
+  counter,
 }: ExerciseComponentProps<OrderExerciseData>) {
   const elapsed = useResponseTimer();
+  const later = useLater();
   const bank = useMemo(() => {
     const indices = exercise.steps.map((_, index) => index);
     const mixed = shuffleForExercise(indices, exercise.id, 4);
@@ -24,110 +38,131 @@ export default function OrderExercise({
     return alreadySorted ? [...mixed.slice(1), mixed[0]] : mixed;
   }, [exercise.steps, exercise.id]);
 
-  // slots[i] = índice do passo (na ordem correta) colocado no espaço i, ou null.
+  // slots[i] = índice do passo (na ordem correta) colocado na posição i, ou null.
   const [slots, setSlots] = useState<(number | null)[]>(() => exercise.steps.map(() => null));
-  const [checked, setChecked] = useState<{ correct: boolean; responseMs: number } | null>(null);
+  const [phase, setPhase] = useState<Phase>("playing");
+  const resultRef = useRef<ExerciseResult | null>(null);
+  // Trava síncrona: depois da resposta registrada, nenhum toque conta.
+  const finishedRef = useRef(false);
+  const groupRef = useRef<HTMLDivElement>(null);
 
-  const placed = new Set(slots.filter((value): value is number => value !== null));
-  const full = placed.size === exercise.steps.length;
   const immediate = feedbackMode === "immediate";
+  const categoryName = categoryNameOf(
+    cards,
+    exercise.categoryId,
+    exercise.steps.map((step) => step.itemId),
+  );
 
-  function place(stepIndex: number) {
-    if (checked) return;
-    const free = slots.indexOf(null);
-    if (free === -1) return;
-    setSlots(slots.map((value, index) => (index === free ? stepIndex : value)));
-  }
-
-  function release(slotIndex: number) {
-    if (checked || slots[slotIndex] === null) return;
-    setSlots(slots.map((value, index) => (index === slotIndex ? null : value)));
-  }
-
-  function verify() {
-    if (!full || checked) return;
-    const correct = slots.every((value, index) => value === index);
-    const result = { correct, responseMs: elapsed() };
-    if (immediate) {
-      setChecked(result);
+  function verify(filled: (number | null)[]) {
+    finishedRef.current = true;
+    const result: ExerciseResult = {
+      correct: filled.every((value, index) => value === index),
+      responseMs: elapsed(),
+    };
+    resultRef.current = result;
+    if (!immediate) {
+      setPhase("registered");
+      later(() => onAnswer(result), DEFERRED_ADVANCE_MS);
+    } else if (result.correct) {
+      setPhase("correct");
+      vibrate("correct");
+      if (groupRef.current) onCorrect?.(groupRef.current);
+      later(() => onAnswer(result), ADVANCE_MS);
     } else {
-      onAnswer(result);
+      setPhase("wrong");
+      vibrate("wrong");
     }
   }
 
-  return (
-    <ExerciseFrame
-      tag="Ordene"
-      prompt={exercise.prompt}
-      footer={
-        checked ? (
-          <FeedbackPanel
-            tone={checked.correct ? "correct" : "wrong"}
-            title={checked.correct ? "Correto" : "Ordem certa:"}
-            answer={checked.correct ? undefined : exercise.steps.map((step) => step.label).join(" → ")}
-            note={checked.correct ? undefined : "Este exercício volta no fim do bloco."}
-            actionLabel="Continuar"
-            onAction={() => onAnswer(checked)}
-          />
-        ) : (
-          <FeedbackPanel
-            tone="neutral"
-            actionLabel={immediate ? "Verificar" : "Próxima"}
-            onAction={verify}
-            actionDisabled={!full}
-          />
-        )
-      }
-    >
-      <ol className="flex flex-col gap-2" aria-label="Sua ordem">
-        {slots.map((stepIndex, slotIndex) => {
-          const wrongSlot = checked && !checked.correct && stepIndex !== slotIndex;
-          return (
-            <li key={slotIndex}>
-              <button
-                type="button"
-                onClick={() => release(slotIndex)}
-                disabled={stepIndex === null || checked !== null}
-                aria-label={
-                  stepIndex === null
-                    ? `Espaço ${slotIndex + 1}, vazio`
-                    : `Espaço ${slotIndex + 1}: ${exercise.steps[stepIndex].label}. Toque para devolver.`
-                }
-                className={`flex min-h-[48px] w-full items-center gap-3 rounded-xl border px-3 py-2 text-left font-sans text-[15px] transition-colors disabled:cursor-default ${
-                  stepIndex === null
-                    ? "border-dashed border-line bg-surface text-muted"
-                    : wrongSlot
-                      ? "border-red-deep bg-white text-ink ring-2 ring-red-deep"
-                      : "border-navy bg-white text-ink"
-                }`}
-              >
-                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-navy font-display text-xs text-paper">
-                  {slotIndex + 1}
-                </span>
-                <span>{stepIndex === null ? "Toque em um passo abaixo" : exercise.steps[stepIndex].label}</span>
-              </button>
-            </li>
-          );
-        })}
-      </ol>
+  /** Toque numa carta sem número: entra na próxima posição livre. Com número: sai da fila. */
+  function tap(stepIndex: number) {
+    if (finishedRef.current || phase !== "playing") return;
+    const slot = slots.indexOf(stepIndex);
+    if (slot !== -1) {
+      setSlots(slots.map((value, index) => (index === slot ? null : value)));
+      return;
+    }
+    const free = slots.indexOf(null);
+    if (free === -1) return;
+    const next = slots.map((value, index) => (index === free ? stepIndex : value));
+    setSlots(next);
+    // Com a última carta na fila, a ordem é conferida na hora.
+    if (!next.includes(null)) verify(next);
+  }
 
-      <p className="mb-2 mt-5 font-sans text-xs font-semibold uppercase tracking-[0.14em] text-muted">
-        Passos disponíveis
-      </p>
-      <div className="flex flex-wrap gap-2">
-        {bank.map((stepIndex) =>
-          placed.has(stepIndex) ? null : (
-            <button
-              key={stepIndex}
-              type="button"
-              onClick={() => place(stepIndex)}
-              className="min-h-[44px] rounded-xl border border-line bg-white px-4 py-2 font-sans text-[15px] text-ink transition-colors hover:border-navy-light"
-            >
-              {exercise.steps[stepIndex].label}
-            </button>
-          ),
-        )}
-      </div>
-    </ExerciseFrame>
+  function stateOf(stepIndex: number): GameButtonState {
+    const slot = slots.indexOf(stepIndex);
+    if (phase === "correct") return "correct";
+    if (phase === "wrong") return slot === stepIndex ? "correct" : "wrong";
+    return slot === -1 ? "idle" : "selected";
+  }
+
+  const placedCount = slots.filter((value) => value !== null).length;
+  const correctOrder = exercise.steps.map((step, index) => `${index + 1}. ${step.label}`).join(" → ");
+
+  return (
+    <>
+      <ExerciseStage
+        single
+        glow={phase === "correct"}
+        announcement={
+          phase === "correct"
+            ? "Correto"
+            : phase === "registered"
+              ? "Resposta registrada"
+              : `${placedCount} de ${exercise.steps.length} na fila`
+        }
+        question={
+          <QuestionCard
+            categoryName={categoryName}
+            counter={counter}
+            ask={exercise.prompt}
+            title="Toque nas cartas na ordem certa"
+          />
+        }
+      >
+        <div ref={groupRef} role="group" aria-label="Cartas para ordenar" className="grid gap-3">
+          {bank.map((stepIndex) => {
+            const slot = slots.indexOf(stepIndex);
+            const state = stateOf(stepIndex);
+            return (
+              <GameButton
+                key={stepIndex}
+                variant="ghost"
+                state={state}
+                aria-disabled={phase !== "playing" || undefined}
+                aria-label={
+                  slot === -1
+                    ? exercise.steps[stepIndex].label
+                    : `${exercise.steps[stepIndex].label}, posição ${slot + 1}. Toque para tirar da fila.`
+                }
+                onClick={() => tap(stepIndex)}
+                className="w-full justify-start gap-3 text-left"
+              >
+                <span
+                  aria-hidden="true"
+                  className={`grid size-8 shrink-0 place-items-center rounded-full font-display text-sm font-black ${
+                    slot === -1 ? "border border-dashed border-white/40 text-white/50" : "bg-gold text-navy-deep"
+                  }`}
+                >
+                  {slot === -1 ? "" : slot + 1}
+                </span>
+                <span className="min-w-0 break-words">{exercise.steps[stepIndex].label}</span>
+              </GameButton>
+            );
+          })}
+        </div>
+      </ExerciseStage>
+      {immediate ? (
+        <FeedbackSheet
+          open={phase === "wrong"}
+          correctLabel={correctOrder}
+          videoId={null}
+          onContinue={() => {
+            if (resultRef.current) onAnswer(resultRef.current);
+          }}
+        />
+      ) : null}
+    </>
   );
 }

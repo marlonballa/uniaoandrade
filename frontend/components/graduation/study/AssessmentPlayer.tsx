@@ -6,6 +6,7 @@ import {
   classifyKumonGroup,
   summarizeAssessment,
 } from "@/lib/graduation/study-assessment";
+import { buildCardCatalog } from "@/lib/graduation/study-cards";
 import { buildStudyPool } from "@/lib/graduation/study-pool";
 import { createRng, randomSeed } from "@/lib/graduation/study-random";
 import { buildStudyReport } from "@/lib/graduation/study-report";
@@ -147,6 +148,7 @@ export default function AssessmentPlayer({ curriculum, beltSlug, onExit, onTrain
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [finishedTestId]);
 
+  const cards = useMemo(() => buildCardCatalog(curriculum, beltSlug), [curriculum, beltSlug]);
   const belt = curriculum.belts.find((b) => b.slug === beltSlug);
   const beltName = belt?.name ?? "";
 
@@ -220,7 +222,7 @@ export default function AssessmentPlayer({ curriculum, beltSlug, onExit, onTrain
   const overtime = elapsedMs > test.standardMs;
 
   return (
-    <div className="fixed inset-0 z-[60] flex flex-col bg-paper">
+    <div className="fixed inset-0 z-[60] flex flex-col bg-navy-deep text-white">
       <div className="bg-navy-deep text-paper">
         <div className="mx-auto flex max-w-[640px] items-center justify-between gap-3 px-3 py-2">
           <button
@@ -251,8 +253,16 @@ export default function AssessmentPlayer({ curriculum, beltSlug, onExit, onTrain
         <StudyProgressBar current={position} total={test.exercises.length} />
       </div>
       <div className="flex-1 overflow-y-auto">
-        <div className="mx-auto h-full max-w-[640px]">
-          {exercise ? <ExerciseRenderer exercise={exercise} feedbackMode="deferred" onAnswer={handleAnswer} /> : null}
+        <div className="mx-auto h-full">
+          {exercise ? (
+            <ExerciseRenderer
+              exercise={exercise}
+              feedbackMode="deferred"
+              onAnswer={handleAnswer}
+              cards={cards}
+              counter={`${position + 1} / ${test.exercises.length}`}
+            />
+          ) : null}
         </div>
       </div>
       <p className="mx-auto max-w-[640px] border-t border-line bg-paper px-5 py-2 font-sans text-[12px] leading-snug text-muted">

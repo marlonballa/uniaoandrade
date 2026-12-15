@@ -1,170 +1,259 @@
 "use client";
 
-import { useState } from "react";
-import { YouTubeEmbedModal } from "@/components/graduation/MediaModals";
-import type { SingleAnswerExercise } from "@/lib/graduation/study-types";
+import { useRef, useState } from "react";
+import type { ChoiceOption, SingleAnswerExercise, StudyMedia } from "@/lib/graduation/study-types";
+import type { StudyCardInfo } from "@/lib/graduation/study-cards";
+import { FeedbackSheet } from "./game/FeedbackSheet";
+import { GameButton, type GameButtonState } from "./game/GameButton";
+import { GameIcon } from "./game/GameIcons";
+import { QuestionCard } from "./game/QuestionCard";
+import { vibrate } from "./game/haptics";
 import {
-  ExerciseFrame,
-  FeedbackPanel,
-  PlayIcon,
+  ADVANCE_MS,
+  DEFERRED_ADVANCE_MS,
+  ExerciseStage,
+  categoryNameOf,
+  useLater,
+  useNumberKeys,
   useResponseTimer,
   type ExerciseComponentProps,
 } from "./ExerciseShared";
-import StudyMediaView from "./StudyMediaView";
-
-const TAGS: Record<SingleAnswerExercise["format"], string> = {
-  choice: "Qual é a resposta?",
-  "media-to-name": "Qual é o movimento?",
-  "name-to-media": "Qual é o vídeo?",
-};
 
 const LETTERS = ["A", "B", "C", "D", "E", "F"];
+
+const ASK: Record<SingleAnswerExercise["format"], string> = {
+  choice: "Escolha a resposta certa",
+  "media-to-name": "Qual é o nome deste movimento?",
+  "name-to-media": "Toque na carta certa",
+};
+
+type Phase = "open" | "correct" | "wrong" | "registered";
 
 export default function ChoiceExercise({
   exercise,
   feedbackMode,
   onAnswer,
+  cards,
+  onCorrect,
+  counter,
 }: ExerciseComponentProps<SingleAnswerExercise>) {
   const elapsed = useResponseTimer();
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [selectedMs, setSelectedMs] = useState<number | null>(null);
-  const [videoOpen, setVideoOpen] = useState(false);
+  const later = useLater();
+  const [pickedId, setPickedId] = useState<string | null>(null);
+  const [phase, setPhase] = useState<Phase>("open");
+  // Trava síncrona: um toque duplo rápido (ou tecla + toque) registra uma resposta só.
+  const lockedRef = useRef(false);
+  const msRef = useRef(0);
+  const groupRef = useRef<HTMLDivElement>(null);
 
   const immediate = feedbackMode === "immediate";
-  const revealed = immediate && selectedId !== null;
-  const correct = selectedId === exercise.correctOptionId;
+  const isPick = exercise.format === "name-to-media";
   const correctIndex = exercise.options.findIndex((option) => option.id === exercise.correctOptionId);
-  const correctOption = exercise.options[correctIndex];
-  const isMediaGrid = exercise.format === "name-to-media";
-  // Na grade de mídia as opções aparecem por letra; o feedback usa a mesma letra.
-  const correctAnswerText = isMediaGrid
-    ? `Opção ${LETTERS[correctIndex] ?? correctIndex + 1}`
-    : correctOption?.label;
-  const videoId = exercise.itemVideoId;
+  const correctLabel = isPick
+    ? `Carta ${LETTERS[correctIndex] ?? correctIndex + 1}`
+    : (exercise.options[correctIndex]?.label ?? "");
+  const itemCard = cards.get(exercise.itemId);
+  const categoryName = categoryNameOf(cards, exercise.categoryId, [exercise.itemId]);
 
-  function select(optionId: string) {
-    if (revealed) return;
-    setSelectedId(optionId);
-    // No modo imediato, o tempo é medido na seleção (sem contar a leitura do feedback).
-    if (immediate) setSelectedMs(elapsed());
+  function choose(index: number, anchor?: HTMLElement) {
+    const option = exercise.options[index];
+    const button = anchor ?? groupRef.current?.querySelector<HTMLElement>(`[data-option="${index}"]`) ?? null;
+    if (!option || lockedRef.current) return;
+    lockedRef.current = true;
+    msRef.current = elapsed();
+    setPickedId(option.id);
+    const correct = option.id === exercise.correctOptionId;
+    const result = { correct, responseMs: msRef.current };
+
+    if (!immediate) {
+      setPhase("registered");
+      later(() => onAnswer(result), DEFERRED_ADVANCE_MS);
+      return;
+    }
+    if (correct) {
+      setPhase("correct");
+      vibrate("correct");
+      if (button) onCorrect?.(button);
+      later(() => onAnswer(result), ADVANCE_MS);
+    } else {
+      setPhase("wrong");
+      vibrate("wrong");
+    }
   }
 
-  function submit() {
-    if (selectedId === null) return;
-    onAnswer({ correct, responseMs: immediate ? (selectedMs ?? elapsed()) : elapsed() });
+  useNumberKeys(phase === "open", exercise.options.length, (index) => choose(index));
+
+  function stateOf(option: ChoiceOption): GameButtonState {
+    if (phase === "open") return "idle";
+    if (phase === "registered") return option.id === pickedId ? "selected" : "idle";
+    if (option.id === exercise.correctOptionId) return "correct";
+    if (option.id === pickedId) return "wrong";
+    return "idle";
   }
+
+  const announcement =
+    phase === "correct" ? "Correto" : phase === "registered" ? "Resposta registrada" : "";
+
+  const question = (
+    <QuestionCard
+      categoryName={categoryName}
+      counter={counter}
+      ask={isPick ? ASK[exercise.format] : exercise.format === "media-to-name" ? exercise.prompt : ASK.choice}
+      title={isPick ? (itemCard?.title ?? exercise.prompt) : exercise.format === "media-to-name" ? undefined : exercise.prompt}
+      media={exercise.format === "media-to-name" ? exercise.promptMedia : null}
+    />
+  );
 
   return (
-    <ExerciseFrame
-      tag={TAGS[exercise.format]}
-      prompt={exercise.prompt}
-      footer={
-        revealed ? (
-          <FeedbackPanel
-            tone={correct ? "correct" : "wrong"}
-            title={correct ? "Correto" : "Resposta certa:"}
-            answer={correct ? undefined : correctAnswerText}
-            onWatchVideo={videoId ? () => setVideoOpen(true) : undefined}
-            actionLabel="Continuar"
-            onAction={submit}
-          />
-        ) : immediate ? null : (
-          <FeedbackPanel
-            tone="neutral"
-            actionLabel="Próxima"
-            onAction={submit}
-            actionDisabled={selectedId === null}
-          />
-        )
-      }
-    >
-      {exercise.promptMedia ? (
-        <div className="mb-4">
-          <StudyMediaView media={exercise.promptMedia} size="prompt" label={exercise.prompt} />
-        </div>
+    <>
+      <ExerciseStage question={question} single={isPick} announcement={announcement} glow={phase === "correct"}>
+        {isPick ? (
+          <div ref={groupRef} role="group" aria-label="Cartas" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            {exercise.options.map((option, index) => (
+              <PickCard
+                key={option.id}
+                index={index}
+                letter={LETTERS[index] ?? String(index + 1)}
+                media={option.media}
+                card={cards.get(option.id)}
+                state={stateOf(option)}
+                locked={phase !== "open"}
+                onPick={(anchor) => choose(index, anchor)}
+              />
+            ))}
+          </div>
+        ) : (
+          <div ref={groupRef} role="group" aria-label="Alternativas" className="grid gap-3">
+            {exercise.options.map((option, index) => {
+              const state = stateOf(option);
+              return (
+                <GameButton
+                  key={option.id}
+                  data-option={index}
+                  variant="ghost"
+                  state={state}
+                  aria-disabled={phase !== "open" || undefined}
+                  onClick={(event) => choose(index, event.currentTarget)}
+                  className="w-full justify-start gap-3 text-left"
+                >
+                  <kbd
+                    aria-hidden="true"
+                    className="hidden shrink-0 rounded-md border border-white/15 px-[7px] py-0.5 font-sans text-xs font-bold opacity-70 lg:inline-block"
+                  >
+                    {index + 1}
+                  </kbd>
+                  <span className="min-w-0 break-words">{option.label}</span>
+                  {state === "correct" && phase !== "registered" ? <span className="sr-only"> (resposta certa)</span> : null}
+                  {state === "wrong" ? <span className="sr-only"> (sua resposta)</span> : null}
+                </GameButton>
+              );
+            })}
+          </div>
+        )}
+      </ExerciseStage>
+      {immediate ? (
+        <FeedbackSheet
+          open={phase === "wrong"}
+          correctLabel={correctLabel}
+          videoId={exercise.itemVideoId}
+          onContinue={() => onAnswer({ correct: false, responseMs: msRef.current })}
+        />
       ) : null}
-
-      <div
-        role="radiogroup"
-        aria-label="Alternativas"
-        className={isMediaGrid ? "grid grid-cols-2 gap-3" : "flex flex-col gap-3"}
-      >
-        {exercise.options.map((option, index) => {
-          const selected = selectedId === option.id;
-          const isRight = revealed && option.id === exercise.correctOptionId;
-          const isWrong = revealed && selected && !isRight;
-          const border = isRight
-            ? "border-navy ring-2 ring-navy"
-            : isWrong
-              ? "border-red-deep ring-2 ring-red-deep"
-              : selected
-                ? "border-navy ring-2 ring-navy"
-                : "border-line hover:border-navy-light";
-          return (
-            <div key={option.id} className="relative">
-              <button
-                type="button"
-                role="radio"
-                aria-checked={selected}
-                disabled={revealed}
-                onClick={() => select(option.id)}
-                className={`flex w-full rounded-xl border bg-white text-left font-sans text-base text-ink transition-colors disabled:cursor-default ${border} ${
-                  isMediaGrid
-                    ? "flex-col gap-2 p-2 pb-3"
-                    : "min-h-[52px] items-center px-4 py-3"
-                }`}
-              >
-                {isMediaGrid && option.media ? (
-                  <span className="pointer-events-none block">
-                    <StudyMediaView
-                      bare
-                      media={option.media}
-                      size="option"
-                      label={`Opção ${LETTERS[index] ?? index + 1}`}
-                    />
-                  </span>
-                ) : null}
-                <span className={isMediaGrid ? "px-1 font-semibold" : ""}>
-                  {isMediaGrid ? `Opção ${LETTERS[index] ?? index + 1}` : option.label}
-                </span>
-                {isRight ? <span className="sr-only"> (resposta certa)</span> : null}
-                {isWrong ? <span className="sr-only"> (sua resposta, incorreta)</span> : null}
-              </button>
-              {isMediaGrid && option.media?.kind === "video" ? (
-                <MediaPlayOverlay
-                  videoId={option.media.videoId}
-                  label={`Opção ${LETTERS[index] ?? index + 1}`}
-                />
-              ) : null}
-            </div>
-          );
-        })}
-      </div>
-
-      {videoOpen && videoId ? (
-        <YouTubeEmbedModal videoId={videoId} title={exercise.prompt} onClose={() => setVideoOpen(false)} />
-      ) : null}
-    </ExerciseFrame>
+    </>
   );
 }
 
-/**
- * O botão de play precisa ficar fora do botão de seleção (HTML não permite botão
- * dentro de botão), então é sobreposto ao canto da miniatura.
- */
-function MediaPlayOverlay({ videoId, label }: { videoId: string; label: string }) {
-  const [open, setOpen] = useState(false);
+const PICK_BORDER: Record<GameButtonState, string> = {
+  idle: "border-transparent",
+  selected: "border-gold",
+  correct: "border-ok",
+  wrong: "border-red motion-safe:animate-[game-shake_0.35s]",
+};
+
+/** Carta tocável do "nome para mídia": só a arte e a letra, sem o nome (seria a resposta). */
+function PickCard({
+  index,
+  letter,
+  media,
+  card,
+  state,
+  locked,
+  onPick,
+}: {
+  index: number;
+  letter: string;
+  media: StudyMedia | null;
+  card: StudyCardInfo | undefined;
+  state: GameButtonState;
+  locked: boolean;
+  onPick: (anchor: HTMLElement) => void;
+}) {
+  const [playing, setPlaying] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const label = `Carta ${letter}`;
+  const videoId = media?.kind === "video" ? media.videoId : null;
+
+  let art;
+  if (media?.kind === "image" && !failed) {
+    // eslint-disable-next-line @next/next/no-img-element
+    art = <img src={media.url} alt="" loading="lazy" onError={() => setFailed(true)} className="size-full object-cover" />;
+  } else if (videoId && !failed) {
+    art = (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img
+        src={`https://img.youtube.com/vi/${encodeURIComponent(videoId)}/hqdefault.jpg`}
+        alt=""
+        loading="lazy"
+        onError={() => setFailed(true)}
+        className="size-full object-cover"
+      />
+    );
+  } else if (card) {
+    art = (
+      <span className={`study-card-tone-${card.fallbackArt.tone} grid size-full place-items-center text-navy`}>
+        <GameIcon name={card.fallbackArt.icon} className="size-12" />
+      </span>
+    );
+  } else {
+    art = <span className="block size-full bg-surface" />;
+  }
+
   return (
-    <>
+    <div className="relative">
       <button
         type="button"
-        onClick={() => setOpen(true)}
-        aria-label={`Assistir ao vídeo da ${label}`}
-        className="absolute right-3 top-3 flex h-11 w-11 items-center justify-center rounded-full bg-navy-deep/85 text-paper transition-colors hover:bg-navy"
+        data-option={index}
+        onClick={(event) => onPick(event.currentTarget)}
+        aria-disabled={locked || undefined}
+        aria-label={label}
+        className={`flex aspect-[3/4] w-full flex-col rounded-[18px] border-[3px] bg-paper p-2.5 text-left text-ink shadow-[0_6px_0_rgb(0_0_0/0.45)] transition-transform duration-75 active:translate-y-1 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-paper ${PICK_BORDER[state]}`}
       >
-        <PlayIcon />
+        <span className="relative block min-h-0 w-full flex-1 overflow-hidden rounded-xl bg-surface">{art}</span>
+        <span className="mt-1.5 flex items-center justify-between text-xs font-bold">
+          {label}
+          {state === "correct" ? <GameIcon name="check" className="size-4 text-ok-deep" /> : null}
+          {state === "wrong" ? <GameIcon name="cross" className="size-4 text-red" /> : null}
+        </span>
       </button>
-      {open ? <YouTubeEmbedModal videoId={videoId} title={label} onClose={() => setOpen(false)} /> : null}
-    </>
+      {videoId && !failed ? (
+        playing ? (
+          <iframe
+            src={`https://www.youtube-nocookie.com/embed/${encodeURIComponent(videoId)}?rel=0&autoplay=1&mute=1&playsinline=1`}
+            title={`Vídeo da ${label}`}
+            allow="autoplay; encrypted-media; picture-in-picture"
+            className="absolute inset-x-2.5 top-2.5 bottom-9 w-[calc(100%-20px)] rounded-xl border-0 bg-navy-deep"
+          />
+        ) : (
+          <button
+            type="button"
+            onClick={() => setPlaying(true)}
+            aria-label={`Ver vídeo da ${label}`}
+            className="absolute right-4 top-4 grid size-11 place-items-center rounded-full bg-red text-white shadow-[0_4px_0_var(--red-deep)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-paper"
+          >
+            <GameIcon name="play" className="size-5" />
+          </button>
+        )
+      ) : null}
+    </div>
   );
 }

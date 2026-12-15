@@ -1,143 +1,182 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import type { PairExercise } from "@/lib/graduation/study-types";
+import { FeedbackSheet } from "./game/FeedbackSheet";
+import { GameButton, type GameButtonState } from "./game/GameButton";
+import { QuestionCard } from "./game/QuestionCard";
+import { vibrate } from "./game/haptics";
 import {
-  CheckIcon,
-  ExerciseFrame,
-  FeedbackPanel,
+  ADVANCE_MS,
+  DEFERRED_ADVANCE_MS,
+  ExerciseStage,
+  categoryNameOf,
   shuffleForExercise,
+  useLater,
   useResponseTimer,
   type ExerciseComponentProps,
+  type ExerciseResult,
 } from "./ExerciseShared";
+
+type Side = "L" | "R";
+type Phase = "playing" | "correct" | "wrong" | "registered";
+
+const FLASH_MS = 600;
 
 export default function MatchExercise({
   exercise,
   feedbackMode,
   onAnswer,
+  cards,
+  onCorrect,
+  counter,
 }: ExerciseComponentProps<PairExercise>) {
   const elapsed = useResponseTimer();
+  const later = useLater();
   const indices = useMemo(() => exercise.pairs.map((_, index) => index), [exercise.pairs]);
   const leftOrder = useMemo(() => shuffleForExercise(indices, exercise.id, 1), [indices, exercise.id]);
   const rightOrder = useMemo(() => shuffleForExercise(indices, exercise.id, 2), [indices, exercise.id]);
 
-  const [leftPick, setLeftPick] = useState<number | null>(null);
+  const [pick, setPick] = useState<{ side: Side; index: number } | null>(null);
   const [done, setDone] = useState<Set<number>>(new Set());
   const [flash, setFlash] = useState<{ left: number; right: number } | null>(null);
   // Só os itens dos pares trocados contam como erro.
   const [wrongItemIds, setWrongItemIds] = useState<string[]>([]);
-  const hadMistake = wrongItemIds.length > 0;
-  const [finalMs, setFinalMs] = useState<number | null>(null);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [phase, setPhase] = useState<Phase>("playing");
+  const resultRef = useRef<ExerciseResult | null>(null);
+  // Trava síncrona: depois da resposta registrada, nenhum toque conta.
+  const finishedRef = useRef(false);
+  const groupRef = useRef<HTMLDivElement>(null);
 
-  useEffect(
-    () => () => {
-      if (timer.current) clearTimeout(timer.current);
-    },
-    [],
+  const immediate = feedbackMode === "immediate";
+  const categoryName = categoryNameOf(
+    cards,
+    exercise.categoryId,
+    exercise.pairs.map((pair) => pair.itemId),
   );
 
-  const finished = done.size === exercise.pairs.length;
-
-  function pickRight(rightIndex: number) {
-    if (leftPick === null || flash || finished) return;
-    if (leftPick === rightIndex) {
-      const next = new Set(done);
-      next.add(rightIndex);
-      setDone(next);
-      setLeftPick(null);
-      if (next.size === exercise.pairs.length) setFinalMs(elapsed());
+  function finish(wrongIds: string[]) {
+    finishedRef.current = true;
+    const result: ExerciseResult = { correct: wrongIds.length === 0, responseMs: elapsed(), wrongItemIds: wrongIds };
+    resultRef.current = result;
+    if (!immediate) {
+      setPhase("registered");
+      later(() => onAnswer(result), DEFERRED_ADVANCE_MS);
+    } else if (result.correct) {
+      setPhase("correct");
+      vibrate("correct");
+      if (groupRef.current) onCorrect?.(groupRef.current);
+      later(() => onAnswer(result), ADVANCE_MS);
     } else {
-      const swapped = [exercise.pairs[leftPick].itemId, exercise.pairs[rightIndex].itemId];
-      setWrongItemIds((ids) => [...new Set([...ids, ...swapped])]);
-      setFlash({ left: leftPick, right: rightIndex });
-      setLeftPick(null);
-      timer.current = setTimeout(() => setFlash(null), 700);
+      setPhase("wrong");
     }
   }
 
-  function pickLeft(leftIndex: number) {
-    if (done.has(leftIndex) || flash || finished) return;
-    setLeftPick(leftIndex === leftPick ? null : leftIndex);
+  function tap(side: Side, index: number) {
+    if (finishedRef.current || phase !== "playing" || flash || done.has(index)) return;
+    if (!pick || pick.side === side) {
+      setPick(pick && pick.side === side && pick.index === index ? null : { side, index });
+      return;
+    }
+    const left = side === "L" ? index : pick.index;
+    const right = side === "R" ? index : pick.index;
+    setPick(null);
+    if (left === right) {
+      const next = new Set(done);
+      next.add(left);
+      setDone(next);
+      if (next.size === exercise.pairs.length) finish(wrongItemIds);
+    } else {
+      const swapped = [exercise.pairs[left].itemId, exercise.pairs[right].itemId];
+      setWrongItemIds((ids) => [...new Set([...ids, ...swapped])]);
+      setFlash({ left, right });
+      vibrate("wrong");
+      later(() => setFlash(null), FLASH_MS);
+    }
   }
 
-  const immediate = feedbackMode === "immediate";
+  function stateOf(side: Side, index: number): GameButtonState {
+    if (done.has(index)) return "correct";
+    if (flash && (side === "L" ? flash.left : flash.right) === index) return "wrong";
+    if (pick && pick.side === side && pick.index === index) return "selected";
+    return "idle";
+  }
+
+  const wrongSet = new Set(wrongItemIds);
+  const swappedLabel = exercise.pairs
+    .filter((pair) => wrongSet.has(pair.itemId))
+    .map((pair) => `${pair.left} = ${pair.right}`)
+    .join(" · ");
+
+  const status = flash
+    ? "Esse par não combina. Tente de novo."
+    : `${done.size} de ${exercise.pairs.length} pares feitos`;
+
+  function column(side: Side, order: number[]) {
+    return (
+      <div className="flex flex-col gap-2.5">
+        <p className="text-xs font-bold uppercase tracking-[0.14em] text-white/60">{side === "L" ? "Coreano" : "Português"}</p>
+        {order.map((index) => {
+          const state = stateOf(side, index);
+          const isDone = done.has(index);
+          const text = side === "L" ? exercise.pairs[index].left : exercise.pairs[index].right;
+          return (
+            <GameButton
+              key={index}
+              variant="ghost"
+              state={state}
+              aria-pressed={state === "selected"}
+              aria-disabled={isDone || phase !== "playing" || undefined}
+              tabIndex={isDone ? -1 : undefined}
+              onClick={() => tap(side, index)}
+              className={`min-h-[58px] w-full px-3 py-3 text-sm ${
+                isDone
+                  ? "pointer-events-none motion-safe:scale-90 motion-safe:opacity-0 motion-safe:transition-[opacity,transform] motion-safe:delay-200 motion-safe:duration-300"
+                  : ""
+              }`}
+            >
+              <span className="min-w-0 break-words">{text}</span>
+              {isDone ? <span className="sr-only"> (par feito)</span> : null}
+            </GameButton>
+          );
+        })}
+      </div>
+    );
+  }
 
   return (
-    <ExerciseFrame
-      tag="Relação"
-      prompt={exercise.prompt}
-      footer={
-        finished ? (
-          <FeedbackPanel
-            tone={immediate ? (hadMistake ? "almost" : "correct") : "neutral"}
-            title={immediate ? (hadMistake ? "Quase" : "Correto") : undefined}
-            note={immediate ? (hadMistake ? "Todos os pares foram feitos, com algumas trocas." : undefined) : undefined}
-            actionLabel={immediate ? "Continuar" : "Próxima"}
-            onAction={() => onAnswer({ correct: !hadMistake, responseMs: finalMs ?? elapsed(), wrongItemIds })}
+    <>
+      <ExerciseStage
+        single
+        glow={phase === "correct"}
+        announcement={phase === "correct" ? "Correto" : phase === "registered" ? "Resposta registrada" : status}
+        question={
+          <QuestionCard
+            categoryName={categoryName}
+            counter={counter}
+            ask={exercise.prompt}
+            title="Toque em um nome e depois na tradução"
           />
-        ) : null
-      }
-    >
-      <div className="grid grid-cols-2 gap-3">
-        <p className="font-sans text-xs font-semibold uppercase tracking-[0.14em] text-muted">Coreano</p>
-        <p className="font-sans text-xs font-semibold uppercase tracking-[0.14em] text-muted">Português</p>
-        <div className="flex flex-col gap-3">
-          {leftOrder.map((index) => {
-            const isDone = done.has(index);
-            const selected = leftPick === index;
-            const wrong = flash?.left === index;
-            return (
-              <button
-                key={index}
-                type="button"
-                disabled={isDone}
-                aria-pressed={selected}
-                onClick={() => pickLeft(index)}
-                className={`flex min-h-[52px] w-full items-center justify-between gap-2 rounded-xl border bg-white px-3 py-2 text-left font-sans text-[15px] text-ink transition-colors ${
-                  isDone
-                    ? "border-navy bg-navy/5 text-navy"
-                    : wrong
-                      ? "border-red-deep ring-2 ring-red-deep motion-safe:animate-pulse"
-                      : selected
-                        ? "border-navy ring-2 ring-navy"
-                        : "border-line hover:border-navy-light"
-                }`}
-              >
-                <span>{exercise.pairs[index].left}</span>
-                {isDone ? <CheckIcon /> : null}
-              </button>
-            );
-          })}
+        }
+      >
+        <div ref={groupRef} className="grid grid-cols-2 gap-2.5">
+          {column("L", leftOrder)}
+          {column("R", rightOrder)}
         </div>
-        <div className="flex flex-col gap-3">
-          {rightOrder.map((index) => {
-            const isDone = done.has(index);
-            const wrong = flash?.right === index;
-            return (
-              <button
-                key={index}
-                type="button"
-                disabled={isDone || leftPick === null}
-                onClick={() => pickRight(index)}
-                className={`flex min-h-[52px] w-full items-center justify-between gap-2 rounded-xl border bg-white px-3 py-2 text-left font-sans text-[15px] text-ink transition-colors disabled:cursor-default ${
-                  isDone
-                    ? "border-navy bg-navy/5 text-navy"
-                    : wrong
-                      ? "border-red-deep ring-2 ring-red-deep motion-safe:animate-pulse"
-                      : "border-line enabled:hover:border-navy-light"
-                }`}
-              >
-                <span>{exercise.pairs[index].right}</span>
-                {isDone ? <CheckIcon /> : null}
-              </button>
-            );
-          })}
-        </div>
-      </div>
-      <p className="mt-4 font-sans text-sm text-muted" aria-live="polite">
-        {flash ? "Esse par não combina. Tente de novo." : `${done.size} de ${exercise.pairs.length} pares feitos`}
-      </p>
-    </ExerciseFrame>
+        <p aria-hidden="true" className="mt-4 text-sm text-white/70">
+          {status}
+        </p>
+      </ExerciseStage>
+      {immediate ? (
+        <FeedbackSheet
+          open={phase === "wrong"}
+          correctLabel={swappedLabel}
+          videoId={null}
+          onContinue={() => {
+            if (resultRef.current) onAnswer(resultRef.current);
+          }}
+        />
+      ) : null}
+    </>
   );
 }
