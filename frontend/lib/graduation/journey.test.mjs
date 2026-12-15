@@ -93,3 +93,28 @@ test("mapa cresce com o numero de fases e o caminho liga todas as paradas", () =
   assert.deepEqual(path.at(-1).slice(0, 2), big.nodes.at(-1));
   assert.equal(path.at(-1)[2], big.nodes.length - 1);
 });
+
+test("varredura de sementes: fase e mapa sao reproduziveis e validos", () => {
+  const items = ["A", "B", "C", "D", "E", "F", "G", "H"].map(view);
+  for (let seed = 1; seed <= 200; seed += 1) {
+    const first = buildPhaseSteps(items, seed);
+    assert.deepEqual(buildPhaseSteps(items, seed), first, `semente ${seed} nao reproduz`);
+    assert.equal(first.filter((s) => s.kind === "item").length, items.length);
+    for (const step of first.filter((s) => s.kind === "challenge")) {
+      const ids = step.options.map((o) => o.item.id);
+      assert.equal(new Set(ids).size, ids.length, `semente ${seed} repete opcao`);
+      assert.ok(ids.includes(step.answer.item.id), `semente ${seed} sem a resposta`);
+    }
+  }
+  for (const narrow of [true, false]) {
+    for (let stops = 1; stops <= 40; stops += 1) {
+      const { width, height, nodes } = buildMapLayout(stops, narrow);
+      assert.equal(nodes.length, stops);
+      for (const [x, y] of nodes) {
+        assert.ok(x >= 0 && x <= width && y >= 0 && y <= height, `parada fora do mapa (${stops}, ${narrow})`);
+      }
+      const keys = new Set(nodes.map(([x, y]) => `${x},${y}`));
+      assert.equal(keys.size, stops, `paradas sobrepostas (${stops}, ${narrow})`);
+    }
+  }
+});

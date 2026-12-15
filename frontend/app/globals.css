@@ -922,8 +922,16 @@ body {
 .px-pips i[data-kind="challenge"] { transform: rotate(45deg) scale(0.8); }
 .px-new { display: inline-block; background: var(--px-red); color: #fff; font: 9px var(--px-title); padding: 4px 6px; vertical-align: middle; }
 .px-option { border: 0; text-align: left; padding: 14px 16px; font-size: 18px; background: #1f277a; color: var(--px-ink); box-shadow: inset -4px -4px 0 #0007, inset 4px 4px 0 #fff2; }
-.px-option[data-result="ok"] { background: #1f7a4a; }
-.px-option[data-result="wrong"] { background: #7a1f2a; }
+.px-option { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.px-option[data-result="ok"] { background: #1f7a4a; animation: px-pop 180ms steps(3) 1; }
+.px-option[data-result="wrong"] { background: #7a1f2a; animation: px-shake 240ms steps(6) 1; }
+.px-option__mark { font-family: var(--px-title); font-size: 16px; }
+.px-clear__hero { display: block; animation: px-hop 520ms steps(6) 2; }
+.px-clear__spark { position: absolute; left: 50%; top: 40%; width: 8px; height: 8px; background: var(--px-gold); box-shadow: 0 0 0 2px #000; opacity: 0; animation: px-spark 700ms steps(7) 120ms 1 forwards; --a: calc(var(--i) * 60deg); }
+@keyframes px-pop { 50% { transform: scale(1.04); } }
+@keyframes px-shake { 20%, 60% { transform: translateX(-6px); } 40%, 80% { transform: translateX(6px); } }
+@keyframes px-hop { 50% { transform: translateY(-14px); } }
+@keyframes px-spark { 0% { opacity: 1; transform: translate(-50%, -50%) rotate(var(--a)) translateY(0); } 100% { opacity: 0; transform: translate(-50%, -50%) rotate(var(--a)) translateY(-56px); } }
 .px-qblock {
   width: 100%;
   border: 0;
@@ -936,6 +944,7 @@ body {
 }
 @media (prefers-reduced-motion: reduce) {
   .px-btn { transition: none; }
+  .px-option[data-result], .px-clear__hero, .px-clear__spark { animation: none; }
 }
 
 /* Treino e simulado: os mesmos jogos, com acabamento de pixel (sem cantos arredondados). */

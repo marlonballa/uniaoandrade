@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { buildPhaseSteps, type JourneyPhase, type PhaseStep } from "@/lib/graduation/journey";
 import type { GraduationItem } from "@/lib/graduation/types";
 import { CleanYouTube } from "@/components/graduation/study/game/CleanYouTube";
@@ -187,7 +187,12 @@ export function PhasePlayer({
   if (finished) {
     return (
       <div className="mx-auto max-w-[560px] py-4 text-center">
-        <HeroSprite belt={belt} className="mx-auto w-[72px]" />
+        <div className="px-clear relative mx-auto w-[72px]" aria-hidden="true">
+          <HeroSprite belt={belt} className="px-clear__hero w-[72px]" />
+          {[0, 1, 2, 3, 4, 5].map((n) => (
+            <span key={n} className="px-clear__spark" style={{ "--i": n } as CSSProperties} />
+          ))}
+        </div>
         <h2 ref={headingRef} className="px-title mt-3 text-[clamp(18px,4vw,28px)] text-[var(--px-gold)] [text-shadow:4px_4px_0_#000]">
           FASE COMPLETA!
         </h2>
@@ -258,7 +263,12 @@ export function PhasePlayer({
                       disabled={answer !== null}
                       onClick={() => setAnswer(option.item.id)}
                     >
-                      {option.item.title}
+                      <span>{option.item.title}</span>
+                      {result ? (
+                        <span aria-hidden="true" className="px-option__mark">
+                          {result === "ok" ? "✓" : "✗"}
+                        </span>
+                      ) : null}
                     </button>
                   );
                 })}
