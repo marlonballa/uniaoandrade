@@ -37,11 +37,52 @@ export type GraduationSqlClient = {
   transaction: (queries: GraduationSqlQuery[]) => Promise<Record<string, unknown>[][]>;
 };
 
+/** Quem está com o Construtor aberto agora (aviso a cada ~15 s). */
+export type GraduationAdminPresence = {
+  clientId: string;
+  name: string;
+  itemId: string | null;
+  editing: boolean;
+};
+
+export type GraduationSyncResult = {
+  revision: number;
+  presence: GraduationAdminPresence[];
+  /** Só vem quando a revisão mudou desde a que o cliente informou. */
+  curriculum?: GraduationCurriculum;
+};
+
+export type GraduationActionContext = {
+  /** Nome que a pessoa informou no aparelho; vira "Editado por". */
+  actor?: string | null;
+};
+
 export type GraduationRepository = {
   ensureSchemaAndSeed(): Promise<void>;
   readCurriculum(): Promise<GraduationCurriculum>;
-  executeAction(action: GraduationAdminAction): Promise<GraduationCurriculum>;
+  readRevision(): Promise<number>;
+  executeAction(action: GraduationAdminAction, context?: GraduationActionContext): Promise<GraduationCurriculum>;
+  sync(input: {
+    clientId: string;
+    name: string;
+    itemId: string | null;
+    editing: boolean;
+    knownRevision: number | null;
+  }): Promise<GraduationSyncResult>;
 };
+
+/** Outra pessoa salvou o item depois que você abriu a edição. */
+export class GraduationConflictError extends Error {
+  constructor(
+    readonly current: GraduationItem | null,
+    message = "Este item foi alterado em outro lugar depois que você começou a editar.",
+  ) {
+    super(message);
+    this.name = "GraduationConflictError";
+  }
+}
+
+const PRESENCE_TTL_SECONDS = 45;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -96,7 +137,8 @@ function extractPgErrorMetadata(error: unknown): { code?: string; constraint?: s
 function translateDatabaseError(error: unknown, fallbackMessage: string): never {
   if (
     error instanceof GraduationValidationError ||
-    error instanceof GraduationDatabaseUnavailableError
+    error instanceof GraduationDatabaseUnavailableError ||
+    error instanceof GraduationConflictError
   ) {
     throw error;
   }
@@ -206,6 +248,8 @@ function mapBeltRow(row: Record<string, unknown>): GraduationBelt {
     beltColor: String(row.belt_color) as GraduationBeltColor,
     order: Number(row.sort_order),
     isCustomDan: Boolean(row.is_custom_dan),
+    editedAt: normalizeTimestamp(row.edited_at),
+    editedBy: row.edited_by == null || row.edited_by === "" ? null : String(row.edited_by),
   };
 }
 
@@ -219,6 +263,8 @@ function mapCategoryRow(row: Record<string, unknown>): GraduationCategory {
     visible: Boolean(row.visible),
     cumulative: row.cumulative === undefined ? true : Boolean(row.cumulative),
     answerStyle: isCategoryAnswerStyle(row.answer_style) ? row.answer_style : "auto",
+    editedAt: normalizeTimestamp(row.edited_at),
+    editedBy: row.edited_by == null || row.edited_by === "" ? null : String(row.edited_by),
   };
 }
 
@@ -244,6 +290,8 @@ function mapItemRow(row: Record<string, unknown>): GraduationItem {
     order: Number(row.sort_order),
     archivedAt: normalizeTimestamp(row.archived_at),
     originalOrder: row.original_order == null ? null : Number(row.original_order),
+    editedAt: normalizeTimestamp(row.edited_at),
+    editedBy: row.edited_by == null || row.edited_by === "" ? null : String(row.edited_by),
   };
 }
 
@@ -379,6 +427,37 @@ export function createGraduationRepository(
     await sql`
       ALTER TABLE public.graduation_items
       ADD COLUMN IF NOT EXISTS answer_type text NOT NULL DEFAULT ''
+    `;
+
+    // Última edição de conteúdo (não muda só por reordenar) e quem fez.
+    for (const statement of [
+      sql`ALTER TABLE public.graduation_items ADD COLUMN IF NOT EXISTS edited_at timestamptz`,
+      sql`ALTER TABLE public.graduation_items ADD COLUMN IF NOT EXISTS edited_by text`,
+      sql`ALTER TABLE public.graduation_categories ADD COLUMN IF NOT EXISTS edited_at timestamptz`,
+      sql`ALTER TABLE public.graduation_categories ADD COLUMN IF NOT EXISTS edited_by text`,
+      sql`ALTER TABLE public.graduation_belts ADD COLUMN IF NOT EXISTS edited_at timestamptz`,
+      sql`ALTER TABLE public.graduation_belts ADD COLUMN IF NOT EXISTS edited_by text`,
+    ]) {
+      await statement;
+    }
+
+    // Revisão do conteúdo: sobe a cada alteração; os admins abertos comparam para saber se baixam de novo.
+    await sql`
+      CREATE TABLE IF NOT EXISTS public.graduation_sync (
+        id integer PRIMARY KEY CHECK (id = 1),
+        revision bigint NOT NULL DEFAULT 0,
+        updated_at timestamptz NOT NULL DEFAULT now()
+      )
+    `;
+
+    await sql`
+      CREATE TABLE IF NOT EXISTS public.graduation_admin_presence (
+        client_id text PRIMARY KEY,
+        name text NOT NULL DEFAULT '',
+        item_id text,
+        editing boolean NOT NULL DEFAULT false,
+        seen_at timestamptz NOT NULL DEFAULT now()
+      )
     `;
 
     await sql`
@@ -536,12 +615,12 @@ export function createGraduationRepository(
   async function readCurriculumRows(): Promise<GraduationCurriculum> {
     const [beltRows, categoryRows, itemRows] = await Promise.all([
       sql`
-        SELECT slug, name, grade, belt_color, sort_order, is_custom_dan
+        SELECT slug, name, grade, belt_color, sort_order, is_custom_dan, edited_at, edited_by
         FROM public.graduation_belts
         ORDER BY sort_order ASC
       `,
       sql`
-        SELECT id, slug, name, description, sort_order, visible, cumulative, answer_style
+        SELECT id, slug, name, description, sort_order, visible, cumulative, answer_style, edited_at, edited_by
         FROM public.graduation_categories
         ORDER BY sort_order ASC
       `,
@@ -562,7 +641,9 @@ export function createGraduationRepository(
           original_order,
           extra_video_ids,
           answer_items,
-          answer_type
+          answer_type,
+          edited_at,
+          edited_by
         FROM public.graduation_items
         ORDER BY sort_order ASC, id ASC
       `,
@@ -926,7 +1007,50 @@ export function createGraduationRepository(
     }
   }
 
-  async function executeAction(action: GraduationAdminAction): Promise<GraduationCurriculum> {
+  async function readRevision(): Promise<number> {
+    await ensureSchemaAndSeed();
+    try {
+      const rows = await sql`SELECT revision FROM public.graduation_sync WHERE id = 1`;
+      return rows.length > 0 ? Number(rows[0].revision) : 0;
+    } catch (error) {
+      translateDatabaseError(error, "Não foi possível sincronizar agora. Tente novamente em instantes.");
+    }
+  }
+
+  /** Itens, categorias e faixas cujo conteúdo mudou (ignora só reordenar). */
+  function buildEditStampQueries(
+    current: GraduationCurriculum,
+    next: GraduationCurriculum,
+    actor: string | null,
+  ): GraduationSqlQuery[] {
+    const strip = <T extends { order: number }>(entity: T) => {
+      // eslint-disable-next-line @typescript-eslint/no-unused-vars
+      const { order, editedAt, editedBy, ...rest } = entity as T & { editedAt?: unknown; editedBy?: unknown };
+      return JSON.stringify(rest);
+    };
+    const changed = <T extends { order: number }>(before: T[], after: T[], key: (entity: T) => string) => {
+      const previous = new Map(before.map((entity) => [key(entity), strip(entity)]));
+      return after.filter((entity) => previous.get(key(entity)) !== strip(entity)).map(key);
+    };
+    const queries: GraduationSqlQuery[] = [];
+    for (const id of changed(current.items, next.items, (item) => item.id)) {
+      queries.push(sql`UPDATE public.graduation_items SET edited_at = now(), edited_by = ${actor} WHERE id = ${id}`);
+    }
+    for (const id of changed(current.categories, next.categories, (category) => category.id)) {
+      queries.push(
+        sql`UPDATE public.graduation_categories SET edited_at = now(), edited_by = ${actor} WHERE id = ${id}`,
+      );
+    }
+    for (const slug of changed(current.belts, next.belts, (belt) => belt.slug)) {
+      queries.push(sql`UPDATE public.graduation_belts SET edited_at = now(), edited_by = ${actor} WHERE slug = ${slug}`);
+    }
+    return queries;
+  }
+
+  async function executeAction(
+    action: GraduationAdminAction,
+    context?: GraduationActionContext,
+  ): Promise<GraduationCurriculum> {
     await ensureSchemaAndSeed();
 
     let current: GraduationCurriculum;
@@ -939,12 +1063,32 @@ export function createGraduationRepository(
       );
     }
 
+    // Edição concorrente: o item mudou depois que esta pessoa abriu o formulário.
+    if (action.type === "update-item" && action.expectedEditedAt !== undefined && !action.force) {
+      const existing = current.items.find((item) => item.id === action.itemId) ?? null;
+      const currentEditedAt = existing?.editedAt ?? null;
+      if (existing && currentEditedAt !== action.expectedEditedAt) {
+        throw new GraduationConflictError(existing);
+      }
+    }
+
     const next = applyGraduationAction(current, action);
     const queries = buildActionQueries(current, next, action);
+    const actor = normalizeActorName(context?.actor);
 
     try {
       if (queries.length > 0) {
-        await sql.transaction(queries);
+        await sql.transaction([
+          ...queries,
+          ...buildEditStampQueries(current, next, actor),
+          sql`
+            INSERT INTO public.graduation_sync (id, revision, updated_at)
+            VALUES (1, 1, now())
+            ON CONFLICT (id) DO UPDATE
+            SET revision = public.graduation_sync.revision + 1,
+                updated_at = now()
+          `,
+        ]);
       }
       return await readCurriculumRows();
     } catch (error) {
@@ -955,10 +1099,56 @@ export function createGraduationRepository(
     }
   }
 
+  async function sync(input: {
+    clientId: string;
+    name: string;
+    itemId: string | null;
+    editing: boolean;
+    knownRevision: number | null;
+  }): Promise<GraduationSyncResult> {
+    await ensureSchemaAndSeed();
+    try {
+      const [, presenceRows, revisionRows] = await sql.transaction([
+        sql`
+          INSERT INTO public.graduation_admin_presence (client_id, name, item_id, editing, seen_at)
+          VALUES (${input.clientId}, ${input.name}, ${input.itemId}, ${input.editing}, now())
+          ON CONFLICT (client_id) DO UPDATE
+          SET name = EXCLUDED.name,
+              item_id = EXCLUDED.item_id,
+              editing = EXCLUDED.editing,
+              seen_at = now()
+        `,
+        sql`
+          SELECT client_id, name, item_id, editing
+          FROM public.graduation_admin_presence
+          WHERE seen_at > now() - make_interval(secs => ${PRESENCE_TTL_SECONDS})
+          ORDER BY seen_at DESC
+        `,
+        sql`SELECT revision FROM public.graduation_sync WHERE id = 1`,
+        sql`DELETE FROM public.graduation_admin_presence WHERE seen_at < now() - interval '1 day'`,
+      ]);
+      const revision = revisionRows.length > 0 ? Number(revisionRows[0].revision) : 0;
+      const presence = presenceRows.map((row) => ({
+        clientId: String(row.client_id),
+        name: String(row.name ?? ""),
+        itemId: row.item_id == null ? null : String(row.item_id),
+        editing: Boolean(row.editing),
+      }));
+      if (input.knownRevision === revision) {
+        return { revision, presence };
+      }
+      return { revision, presence, curriculum: await readCurriculumRows() };
+    } catch (error) {
+      translateDatabaseError(error, "Não foi possível sincronizar agora. Tente novamente em instantes.");
+    }
+  }
+
   return {
     ensureSchemaAndSeed,
     readCurriculum,
+    readRevision,
     executeAction,
+    sync,
   };
 }
 
@@ -987,8 +1177,26 @@ export async function readGraduationCurriculumFromDb(): Promise<GraduationCurric
 
 export async function executeGraduationAdminAction(
   action: GraduationAdminAction,
+  context?: GraduationActionContext,
 ): Promise<GraduationCurriculum> {
-  return getConfiguredRepository().executeAction(action);
+  return getConfiguredRepository().executeAction(action, context);
+}
+
+export async function readGraduationRevision(): Promise<number> {
+  return getConfiguredRepository().readRevision();
+}
+
+export async function syncGraduationAdmin(
+  input: Parameters<GraduationRepository["sync"]>[0],
+): Promise<GraduationSyncResult> {
+  return getConfiguredRepository().sync(input);
+}
+
+/** Nome livre informado no aparelho: só texto curto, sem quebras. */
+export function normalizeActorName(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const name = value.replace(/\s+/g, " ").trim().slice(0, 40);
+  return name === "" ? null : name;
 }
 
 export async function getPublicGraduationCurriculum(): Promise<{

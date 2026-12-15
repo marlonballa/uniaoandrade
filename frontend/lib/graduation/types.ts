@@ -11,6 +11,9 @@ export type GraduationBelt = {
   beltColor: GraduationBeltColor;
   order: number;
   isCustomDan: boolean;
+  /** Última edição de conteúdo e quem fez (só no banco). */
+  editedAt?: string | null;
+  editedBy?: string | null;
 };
 
 /**
@@ -33,6 +36,9 @@ export type GraduationCategory = {
   cumulative: boolean;
   /** Estilo de resposta no treino; ausente vale "auto". */
   answerStyle?: CategoryAnswerStyle;
+  /** Última edição de conteúdo e quem fez (só no banco). */
+  editedAt?: string | null;
+  editedBy?: string | null;
 };
 
 export type GraduationItem = {
@@ -55,6 +61,9 @@ export type GraduationItem = {
   order: number;
   archivedAt: string | null;
   originalOrder: number | null;
+  /** Última edição de conteúdo e quem fez (só no banco). */
+  editedAt?: string | null;
+  editedBy?: string | null;
 };
 
 /** Tipo de resposta do item: o que o subtítulo (ou a lista) significa. */
