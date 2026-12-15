@@ -63,7 +63,7 @@ export default function AssessmentResult({
           <p className="font-sans text-[11px] font-semibold uppercase tracking-[0.18em] text-white/80">
             Teste de Assimilação · {beltName}
           </p>
-          <h1 ref={focusOnMount} tabIndex={-1} className="mt-3 font-display text-[34px] leading-tight outline-none">
+          <h1 ref={focusOnMount} tabIndex={-1} className="mt-3 font-display text-[34px] leading-tight outline-none focus-visible:outline-none!">
             Grupo {group}
           </h1>
           <p className="mt-2 font-sans text-base text-white/90">{KUMON_GROUP_LABELS[group]}</p>

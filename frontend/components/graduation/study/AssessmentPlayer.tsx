@@ -171,7 +171,7 @@ export default function AssessmentPlayer({ curriculum, beltSlug, onExit, onTrain
 
   if (test === undefined) {
     return (
-      <div ref={focusOnMount} tabIndex={-1} className={`${shell} outline-none`} aria-busy="true">
+      <div ref={focusOnMount} tabIndex={-1} className={`${shell} outline-none focus-visible:outline-none!`} aria-busy="true">
         <p role="status" className="px-6 pt-32 text-center font-sans text-base text-muted">
           Preparando o teste...
         </p>
@@ -181,7 +181,7 @@ export default function AssessmentPlayer({ curriculum, beltSlug, onExit, onTrain
 
   if (test === null) {
     return (
-      <div ref={focusOnMount} tabIndex={-1} className={`${shell} outline-none`}>
+      <div ref={focusOnMount} tabIndex={-1} className={`${shell} outline-none focus-visible:outline-none!`}>
         <div className="mx-auto max-w-[640px] px-6 pt-32">
           <p className="font-sans text-base text-ink">Esta faixa ainda não tem itens suficientes para o teste.</p>
           <button

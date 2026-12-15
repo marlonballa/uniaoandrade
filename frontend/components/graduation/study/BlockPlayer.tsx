@@ -203,13 +203,14 @@ export default function BlockPlayer({
     const text =
       nextCombo >= 3 ? `Combo x ${nextCombo}` : fresh > 0 ? `+${fresh} carta${fresh > 1 ? "s" : ""}` : "Certo";
     gainKeyRef.current += 1;
-    setGain({ key: gainKeyRef.current, text, left: rect.left + rect.width / 2, top: rect.top });
+    setGain({ key: gainKeyRef.current, text, left: rect.right - 12, top: rect.top });
     if (gainTimerRef.current !== null) window.clearTimeout(gainTimerRef.current);
     gainTimerRef.current = window.setTimeout(() => setGain(null), GAIN_MS);
   }, [stats.combo, freshCards]);
 
   const handleAnswer = useCallback(
     (result: ExerciseResult) => {
+      const now = performance.now();
       setPlay((prev) => {
         if (!prev) return prev;
         const current = currentExercise(prev.session);
@@ -224,7 +225,7 @@ export default function BlockPlayer({
         };
         const next = answerBlockExercise(prev.session, answer);
         const done = next.position >= next.queue.length;
-        return { ...prev, session: next, endedAt: done ? performance.now() : prev.endedAt };
+        return { ...prev, session: next, endedAt: done ? now : prev.endedAt };
       });
     },
     [],
@@ -289,13 +290,13 @@ export default function BlockPlayer({
           counter={`${Math.min(progress.cleared + 1, progress.total)} / ${progress.total}`}
         />
       ) : null}
-      <CardTray total={progress.total} filled={stats.got.size} />
+      <CardTray total={progress.total} filled={progress.cleared} />
       {gain ? (
         <FloatingGain
           key={gain.key}
           text={gain.text}
           style={{ left: gain.left, top: gain.top }}
-          className="-ml-16 w-32 whitespace-nowrap text-center"
+          className="-translate-x-full -translate-y-full whitespace-nowrap pb-1 text-right"
         />
       ) : null}
     </GameShell>

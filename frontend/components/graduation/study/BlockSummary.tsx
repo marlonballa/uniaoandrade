@@ -61,7 +61,7 @@ export default function BlockSummary({
       <p className="font-sans text-[13px] font-bold uppercase tracking-[0.14em] text-gold">
         {categoryName} · {beltName}
       </p>
-      <h2 ref={focusOnMount} tabIndex={-1} className="font-display text-[28px] font-black leading-tight outline-none">
+      <h2 ref={focusOnMount} tabIndex={-1} className="font-display text-[28px] font-black leading-tight outline-none focus-visible:outline-none!">
         Coleção completa
       </h2>
       <p className="text-white/80">
@@ -107,8 +107,8 @@ export default function BlockSummary({
       ) : null}
 
       <div className="mt-3 grid w-full max-w-[420px] gap-2.5">
-        <GameButton variant="play" size="lg" onClick={onNewBlock}>
-          MAIS UMA RODADA
+        <GameButton variant="play" size="lg" className="uppercase" onClick={onNewBlock}>
+          Mais uma rodada
         </GameButton>
         <GameButton variant="ghost" onClick={onStartTest}>
           Encarar o desafio da faixa

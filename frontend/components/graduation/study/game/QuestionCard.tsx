@@ -41,7 +41,7 @@ export function QuestionCard({ categoryName, counter, ask, title, media }: Quest
           <h2
             ref={focusOnMount}
             tabIndex={-1}
-            className="mt-1 break-words font-display text-[22px] font-bold leading-tight outline-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-red lg:text-[28px]"
+            className="mt-1 break-words font-display text-[22px] font-bold leading-tight outline-none focus-visible:outline-none! lg:text-[28px]"
           >
             {title}
           </h2>
@@ -50,7 +50,7 @@ export function QuestionCard({ categoryName, counter, ask, title, media }: Quest
         <h2
           ref={focusOnMount}
           tabIndex={-1}
-          className="mt-2.5 break-words text-[13px] font-normal text-muted outline-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-red lg:text-sm"
+          className="mt-2.5 break-words text-[13px] font-normal text-muted outline-none focus-visible:outline-none! lg:text-sm"
         >
           {ask}
         </h2>
