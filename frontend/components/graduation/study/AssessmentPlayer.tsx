@@ -15,7 +15,10 @@ import type { GraduationCurriculum } from "@/lib/graduation/types";
 import AssessmentResult, { formatClock, type MissedItemView } from "./AssessmentResult";
 import ExerciseRenderer from "./ExerciseRenderer";
 import { focusOnMount, type ExerciseResult } from "./ExerciseShared";
-import StudyProgressBar from "./StudyProgressBar";
+import { GameButton } from "./game/GameButton";
+import { GameHud } from "./game/GameHud";
+import { GameIcon } from "./game/GameIcons";
+import { GameShell } from "./game/GameShell";
 
 type AssessmentPlayerProps = {
   curriculum: GraduationCurriculum;
@@ -28,18 +31,20 @@ type TestState = {
   id: number;
   exercises: SingleAnswerExercise[];
   standardMs: number;
-  startedAt: number;
+  /** Instante em que o aluno tocou em "Começar desafio"; null enquanto está na entrada. */
+  startedAt: number | null;
   answers: StudyAnswer[];
   finalElapsedMs: number | null;
 };
 
 const MAX_REPORT_MS = 3_600_000;
 
-function CloseIcon() {
+function Kpi({ value, label }: { value: string; label: string }) {
   return (
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden="true">
-      <path d="M6 6l12 12M18 6 6 18" />
-    </svg>
+    <div className="rounded-2xl border border-white/15 bg-white/7 p-3">
+      <b className="block font-display text-[22px] font-black tabular-nums">{value}</b>
+      <span className="text-xs opacity-75">{label}</span>
+    </div>
   );
 }
 
@@ -53,7 +58,6 @@ export default function AssessmentPlayer({ curriculum, beltSlug, onExit, onTrain
 
   useEffect(() => {
     const built = buildAssessment(curriculum, beltSlug, createRng(randomSeed()));
-    const startedAt = performance.now();
     if (built) playIdRef.current += 1;
     setTest(
       built
@@ -61,7 +65,7 @@ export default function AssessmentPlayer({ curriculum, beltSlug, onExit, onTrain
             id: playIdRef.current,
             exercises: built.exercises,
             standardMs: built.standardMs,
-            startedAt,
+            startedAt: null,
             answers: [],
             finalElapsedMs: null,
           }
@@ -70,7 +74,7 @@ export default function AssessmentPlayer({ curriculum, beltSlug, onExit, onTrain
   }, [curriculum, beltSlug, retryTick]);
 
   const finished = test ? test.finalElapsedMs !== null : false;
-  const running = Boolean(test) && !finished;
+  const running = Boolean(test) && test?.startedAt != null && !finished;
   const testId = test ? test.id : null;
 
   // Relógio: um tique por segundo, só enquanto o teste está em andamento.
@@ -80,10 +84,17 @@ export default function AssessmentPlayer({ curriculum, beltSlug, onExit, onTrain
     return () => clearInterval(interval);
   }, [running, testId]);
 
+  const handleStart = useCallback(() => {
+    const at = performance.now();
+    setNow(at);
+    setTest((prev) => (prev && prev.startedAt === null ? { ...prev, startedAt: at } : prev));
+  }, []);
+
   const handleAnswer = useCallback((result: ExerciseResult) => {
+    // O instante final é congelado aqui, fora do updater (que pode rodar mais de uma vez).
     const at = performance.now();
     setTest((prev) => {
-      if (!prev || prev.finalElapsedMs !== null) return prev;
+      if (!prev || prev.startedAt === null || prev.finalElapsedMs !== null) return prev;
       const current = prev.exercises[prev.answers.length];
       if (!current) return prev;
       const answer: StudyAnswer = {
@@ -167,38 +178,71 @@ export default function AssessmentPlayer({ curriculum, beltSlug, onExit, onTrain
     return summary.byCategory.map((row) => ({ ...row, name: names.get(row.categoryId) ?? "Categoria" }));
   }, [summary, curriculum.categories]);
 
-  const shell = "fixed inset-0 z-[60] overflow-y-auto bg-paper";
-
   if (test === undefined) {
     return (
-      <div ref={focusOnMount} tabIndex={-1} className={`${shell} outline-none focus-visible:outline-none!`} aria-busy="true">
-        <p role="status" className="px-6 pt-32 text-center font-sans text-base text-muted">
-          Preparando o teste...
+      <GameShell label="Desafio da faixa">
+        <p role="status" className="px-6 pt-32 text-center font-sans text-base text-white/80">
+          Preparando o desafio...
         </p>
-      </div>
+      </GameShell>
     );
   }
 
   if (test === null) {
     return (
-      <div ref={focusOnMount} tabIndex={-1} className={`${shell} outline-none focus-visible:outline-none!`}>
+      <GameShell label="Desafio da faixa">
         <div className="mx-auto max-w-[640px] px-6 pt-32">
-          <p className="font-sans text-base text-ink">Esta faixa ainda não tem itens suficientes para o teste.</p>
-          <button
-            type="button"
-            onClick={onExit}
-            className="mt-6 inline-flex min-h-[44px] items-center rounded-xl bg-navy-deep px-5 py-3 font-sans text-sm font-semibold text-paper"
-          >
+          <p className="font-sans text-base text-white">Esta faixa ainda não tem itens suficientes para o desafio.</p>
+          <GameButton variant="play" onClick={onExit} className="mt-6">
             Voltar
-          </button>
+          </GameButton>
         </div>
-      </div>
+      </GameShell>
+    );
+  }
+
+  if (test.startedAt === null) {
+    return (
+      <GameShell label="Desafio da faixa">
+        <div className="mx-auto flex min-h-full w-full max-w-[560px] flex-col items-center justify-center gap-2.5 px-[18px] py-7 text-center">
+          <div className="grid h-[110px] w-[120px] place-items-center rounded-[30px] bg-gold text-navy-deep shadow-[0_8px_0_var(--gold-deep)]">
+            <GameIcon name="trophy" className="size-14" />
+          </div>
+          <p className="mt-3.5 font-sans text-[13px] font-bold uppercase tracking-[0.14em] text-gold">
+            Desafio da faixa {beltName}
+          </p>
+          <h2
+            ref={focusOnMount}
+            tabIndex={-1}
+            className="font-display text-[28px] font-black leading-tight outline-none focus-visible:outline-none!"
+          >
+            Teste de assimilação
+          </h2>
+          <p className="max-w-[440px] text-white/80">
+            Perguntas de todas as categorias, com relógio. No fim você vê o seu Grupo, de 1 a 4, como na folha do
+            Kumon. As respostas aparecem só no final e errar aqui não trava nada.
+          </p>
+          <div className="my-1.5 mb-3.5 grid w-full grid-cols-3 gap-2.5">
+            <Kpi value={String(test.exercises.length)} label="perguntas" />
+            <Kpi value={formatClock(test.standardMs)} label="tempo padrão" />
+            <Kpi value="G1" label="meta" />
+          </div>
+          <div className="grid w-full max-w-[420px] gap-2.5">
+            <GameButton variant="gold" size="lg" className="uppercase" onClick={handleStart}>
+              Começar desafio
+            </GameButton>
+            <GameButton variant="plain" onClick={onExit}>
+              Voltar
+            </GameButton>
+          </div>
+        </div>
+      </GameShell>
     );
   }
 
   if (finished && summary && group !== null && test.finalElapsedMs !== null) {
     return (
-      <div className={shell}>
+      <GameShell label="Resultado do desafio">
         <AssessmentResult
           beltName={beltName}
           group={group}
@@ -212,63 +256,35 @@ export default function AssessmentPlayer({ curriculum, beltSlug, onExit, onTrain
           onRetry={() => setRetryTick((tick) => tick + 1)}
           onExit={onExit}
         />
-      </div>
+      </GameShell>
     );
   }
 
+  const total = test.exercises.length;
   const position = test.answers.length;
   const exercise = test.exercises[position];
   const elapsedMs = Math.max(0, now - test.startedAt);
-  const overtime = elapsedMs > test.standardMs;
 
   return (
-    <div className="fixed inset-0 z-[60] flex flex-col bg-navy-deep text-white">
-      <div className="bg-navy-deep text-paper">
-        <div className="mx-auto flex max-w-[640px] items-center justify-between gap-3 px-3 py-2">
-          <button
-            type="button"
-            onClick={onExit}
-            aria-label="Sair do teste"
-            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-paper hover:bg-white/10"
-          >
-            <CloseIcon />
-          </button>
-          <div className="min-w-0 flex-1 text-center">
-            <p className="truncate font-sans text-[12px] font-semibold uppercase tracking-[0.18em]">
-              Teste de Assimilação
-            </p>
-            <p className="font-sans text-[13px] tabular-nums text-white/80">
-              Pergunta {position + 1} de {test.exercises.length}
-            </p>
-          </div>
-          <span
-            className={`min-w-[96px] rounded-md px-2 py-1 text-right font-sans text-[13px] font-semibold tabular-nums ${
-              overtime ? "bg-paper text-red-deep" : "text-white/90"
-            }`}
-          >
-            <span className="sr-only">Tempo: </span>
-            {formatClock(elapsedMs)} / {formatClock(test.standardMs)}
-          </span>
-        </div>
-        <StudyProgressBar current={position} total={test.exercises.length} />
-      </div>
-      <div className="flex-1 overflow-y-auto">
-        <div className="mx-auto h-full">
-          {exercise ? (
-            <ExerciseRenderer
-              exercise={exercise}
-              feedbackMode="deferred"
-              onAnswer={handleAnswer}
-              cards={cards}
-              counter={`${position + 1} / ${test.exercises.length}`}
-            />
-          ) : null}
-        </div>
-      </div>
-      <p className="mx-auto max-w-[640px] border-t border-line bg-paper px-5 py-2 font-sans text-[12px] leading-snug text-muted">
-        No teste, as respostas só aparecem no fim, como no dia do exame. O relógio corre, mas não interrompe: se
-        passar do tempo, o teste continua e isso entra no resultado.
+    <GameShell label={`Desafio da faixa ${beltName}`}>
+      <GameHud
+        progress={total > 0 ? position / total : 0}
+        onExit={onExit}
+        clockMs={elapsedMs}
+        progressLabel="Progresso do desafio"
+      />
+      {exercise ? (
+        <ExerciseRenderer
+          exercise={exercise}
+          feedbackMode="deferred"
+          onAnswer={handleAnswer}
+          cards={cards}
+          counter={`${position + 1} / ${total}`}
+        />
+      ) : null}
+      <p className="mx-auto max-w-[640px] px-5 pb-6 pt-2 text-center font-sans text-xs text-white/70">
+        Tempo padrão {formatClock(test.standardMs)}. Se passar, o desafio continua e isso entra no resultado.
       </p>
-    </div>
+    </GameShell>
   );
 }

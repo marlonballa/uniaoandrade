@@ -6,6 +6,8 @@ export type GameHudProps = {
   onExit(): void;
   combo?: number;
   clockMs?: number;
+  /** Nome acessível da barra; padrão "Progresso do bloco". */
+  progressLabel?: string;
 };
 
 function formatClock(ms: number): string {
@@ -14,7 +16,7 @@ function formatClock(ms: number): string {
   return `${Math.floor(total / 60)}:${seconds < 10 ? "0" : ""}${seconds}`;
 }
 
-export function GameHud({ progress, onExit, combo, clockMs }: GameHudProps) {
+export function GameHud({ progress, onExit, combo, clockMs, progressLabel = "Progresso do bloco" }: GameHudProps) {
   const ratio = Math.min(1, Math.max(0, Number.isFinite(progress) ? progress : 0));
   const percent = Math.round(ratio * 100);
   return (
@@ -29,7 +31,7 @@ export function GameHud({ progress, onExit, combo, clockMs }: GameHudProps) {
       </button>
       <div
         role="progressbar"
-        aria-label="Progresso do bloco"
+        aria-label={progressLabel}
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={percent}

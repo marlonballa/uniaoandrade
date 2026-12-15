@@ -42,8 +42,8 @@ export default function KumonChart({ correct, total, elapsedMs, standardMs }: Ku
       y={y1}
       width={Math.max(0, x2 - x1)}
       height={Math.max(0, y2 - y1)}
-      className="fill-navy"
-      fillOpacity={opacity}
+      className={key === "g1" ? "fill-gold" : "fill-white"}
+      fillOpacity={key === "g1" ? opacity + 0.15 : opacity}
     />
   );
 
@@ -69,25 +69,25 @@ export default function KumonChart({ correct, total, elapsedMs, standardMs }: Ku
       {rect(xStd, xRight, y90, y60, 0.1, "g3r")}
       {rect(xLeft, xRight, y60, yBottom, 0.04, "g4")}
 
-      <g className="fill-ink font-sans" fontSize="11" fontWeight="600" aria-hidden="true">
+      <g className="fill-white font-sans" fontSize="11" fontWeight="600" aria-hidden="true">
         <text x={xLeft + 6} y={yTop + 14}>G1</text>
         <text x={xRight - 6} y={yTop + 14} textAnchor="end">G2</text>
         <text x={xRight - 6} y={(y90 + y60) / 2 + 4} textAnchor="end">G3</text>
         <text x={xRight - 6} y={(y60 + yBottom) / 2 + 4} textAnchor="end">G4</text>
       </g>
 
-      <rect x={xLeft} y={yTop} width={PLOT_W} height={PLOT_H} fill="none" className="stroke-line" />
+      <rect x={xLeft} y={yTop} width={PLOT_W} height={PLOT_H} fill="none" className="stroke-white/25" />
       <line
         x1={xStd}
         x2={xStd}
         y1={yTop}
         y2={yBottom}
-        className="stroke-red-deep"
+        className="stroke-gold"
         strokeWidth="1.5"
         strokeDasharray="5 4"
       />
 
-      <g className="fill-muted font-sans" fontSize="10" aria-hidden="true">
+      <g className="fill-white/70 font-sans" fontSize="10" aria-hidden="true">
         {xTicks.map((ms) => (
           <text key={ms} x={xOf(ms)} y={yBottom + 14} textAnchor="middle">
             {formatClock(ms)}
@@ -104,12 +104,12 @@ export default function KumonChart({ correct, total, elapsedMs, standardMs }: Ku
       </g>
 
       <g aria-hidden="true">
-        <circle cx={px} cy={py} r="6" className="fill-navy-deep stroke-paper" strokeWidth="2" />
+        <circle cx={px} cy={py} r="6" className="fill-white stroke-navy-deep" strokeWidth="2" />
         <text
           x={labelOnLeft ? px - 10 : px + 10}
           y={labelBelow ? py + 16 : py - 8}
           textAnchor={labelOnLeft ? "end" : "start"}
-          className="fill-navy-deep font-sans"
+          className="fill-white font-sans"
           fontSize="12"
           fontWeight="700"
         >

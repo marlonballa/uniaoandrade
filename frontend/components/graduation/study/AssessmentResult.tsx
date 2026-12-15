@@ -1,9 +1,10 @@
 "use client";
 
-import { useState } from "react";
-import { YouTubeEmbedModal } from "@/components/graduation/MediaModals";
 import { KUMON_GROUP_LABELS, type KumonGroup } from "@/lib/graduation/study-assessment";
 import { focusOnMount } from "./ExerciseShared";
+import { Confetti } from "./game/Confetti";
+import { GameButton } from "./game/GameButton";
+import { GameIcon } from "./game/GameIcons";
 import KumonChart from "./KumonChart";
 
 export type MissedItemView = { itemId: string; title: string; videoId: string | null };
@@ -27,16 +28,19 @@ export function formatClock(ms: number): string {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 }
 
-function Card({ label, value, note, dark }: { label: string; value: string; note?: string; dark?: boolean }) {
+const GROUPS: readonly KumonGroup[] = [1, 2, 3, 4];
+const GROUP_NOTES: Record<KumonGroup, string> = {
+  1: "90%+ no tempo",
+  2: "quase lá",
+  3: "continue treinando",
+  4: "vale revisar",
+};
+
+function Kpi({ value, label }: { value: string; label: string }) {
   return (
-    <div
-      className={`rounded-xl border px-2 py-4 text-center ${
-        dark ? "border-navy bg-navy text-paper" : "border-line bg-surface text-ink"
-      }`}
-    >
-      <p className={`font-sans text-[12px] ${dark ? "text-white/80" : "text-muted"}`}>{label}</p>
-      <p className={`mt-1 font-display text-[22px] leading-none ${dark ? "text-paper" : "text-navy-deep"}`}>{value}</p>
-      <p className={`mt-1 min-h-[16px] font-sans text-[11px] ${dark ? "text-white/80" : "text-muted"}`}>{note ?? ""}</p>
+    <div className="rounded-2xl border border-white/15 bg-white/7 p-3">
+      <b className="block font-display text-[22px] font-black tabular-nums">{value}</b>
+      <span className="text-xs opacity-75">{label}</span>
     </div>
   );
 }
@@ -54,121 +58,120 @@ export default function AssessmentResult({
   onRetry,
   onExit,
 }: AssessmentResultProps) {
-  const [video, setVideo] = useState<{ videoId: string; title: string } | null>(null);
-
   return (
-    <div className="min-h-full bg-paper">
-      <header className="bg-navy-deep px-6 pb-8 pt-10 text-paper">
-        <div className="mx-auto max-w-[640px]">
-          <p className="font-sans text-[11px] font-semibold uppercase tracking-[0.18em] text-white/80">
-            Teste de Assimilação · {beltName}
-          </p>
-          <h1 ref={focusOnMount} tabIndex={-1} className="mt-3 font-display text-[34px] leading-tight outline-none focus-visible:outline-none!">
-            Grupo {group}
-          </h1>
-          <p className="mt-2 font-sans text-base text-white/90">{KUMON_GROUP_LABELS[group]}</p>
-        </div>
-      </header>
+    <div className="mx-auto flex min-h-full w-full max-w-[640px] flex-col items-center justify-center gap-2.5 px-[18px] py-7 text-center">
+      {group <= 2 ? <Confetti /> : null}
+      <p className="font-sans text-[13px] font-bold uppercase tracking-[0.14em] text-gold">
+        Resultado do desafio · {beltName}
+      </p>
+      <h2
+        ref={focusOnMount}
+        tabIndex={-1}
+        className="font-display text-[34px] font-black leading-tight outline-none focus-visible:outline-none!"
+      >
+        Grupo {group}
+      </h2>
+      <p className="text-white/80">{KUMON_GROUP_LABELS[group]}</p>
 
-      <div className="mx-auto max-w-[640px] px-5 pb-12 pt-6">
-        <div className="grid grid-cols-3 gap-3">
-          <Card label="Acertos" value={`${correct}/${total}`} />
-          <Card label="Tempo" value={formatClock(elapsedMs)} note={`padrão ${formatClock(standardMs)}`} />
-          <Card label="Resultado" value={`Grupo ${group}`} dark />
-        </div>
-
-        <div className="mt-6 rounded-xl border border-line bg-white p-3">
-          <KumonChart correct={correct} total={total} elapsedMs={elapsedMs} standardMs={standardMs} />
-        </div>
-
-        <section className="mt-8" aria-labelledby="assessment-cat-title">
-          <h2 id="assessment-cat-title" className="font-display text-[16px] text-ink">
-            Acertos por categoria
-          </h2>
-          <table className="mt-3 w-full overflow-hidden rounded-xl border border-line bg-surface font-sans text-[15px]">
-            <thead>
-              <tr className="border-b border-line text-left text-[13px] text-muted">
-                <th scope="col" className="px-4 py-2 font-semibold">Categoria</th>
-                <th scope="col" className="px-4 py-2 text-right font-semibold">Acertos</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((row) => (
-                <tr key={row.categoryId} className="border-b border-line last:border-b-0">
-                  <th scope="row" className="px-4 py-3 text-left font-semibold text-ink">{row.name}</th>
-                  <td className="px-4 py-3 text-right tabular-nums text-ink">
-                    {row.correct}/{row.total}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </section>
-
-        {missed.length > 0 ? (
-          <section className="mt-8" aria-labelledby="assessment-missed-title">
-            <h2 id="assessment-missed-title" className="font-display text-[16px] text-ink">
-              Para rever
-            </h2>
-            <ul className="mt-3 divide-y divide-line rounded-xl border border-line bg-surface">
-              {missed.map((item) => (
-                <li key={item.itemId} className="flex items-center justify-between gap-3 px-4 py-3">
-                  <p className="min-w-0 font-sans text-[15px] font-semibold text-ink">{item.title}</p>
-                  {item.videoId ? (
-                    <button
-                      type="button"
-                      onClick={() => setVideo({ videoId: item.videoId as string, title: item.title })}
-                      aria-label={`Ver vídeo: ${item.title}`}
-                      className="inline-flex min-h-[44px] shrink-0 items-center font-sans text-sm font-semibold text-navy underline underline-offset-4"
-                    >
-                      ver vídeo
-                    </button>
-                  ) : null}
-                </li>
-              ))}
-            </ul>
-          </section>
-        ) : null}
-
-        <p className="mt-8 font-sans text-[15px] text-ink">A execução se prova no dojang, com o seu Kyosanim.</p>
-
-        <div className="mt-6 flex flex-col gap-3">
-          {missed.length > 0 ? (
-            <button
-              type="button"
-              onClick={onTrainMissed}
-              className="inline-flex min-h-[48px] items-center justify-center rounded-xl bg-navy-deep px-5 py-3 font-sans text-[15px] font-semibold text-paper"
+      <ol className="my-2 grid w-full grid-cols-4 gap-1.5" aria-label="Grupos">
+        {GROUPS.map((g) => {
+          const me = g === group;
+          return (
+            <li
+              key={g}
+              aria-current={me ? "true" : undefined}
+              className={`rounded-xl border px-1 py-2.5 text-xs ${
+                me ? "border-gold bg-gold text-navy-deep" : "border-white/15 bg-white/7"
+              }`}
             >
-              Treinar o que errei
-            </button>
-          ) : null}
-          <button
-            type="button"
-            onClick={onRetry}
-            className="inline-flex min-h-[48px] items-center justify-center rounded-xl border-2 border-navy-deep px-5 py-3 font-sans text-[15px] font-semibold text-navy-deep"
-          >
-            Refazer o teste
-          </button>
-          <button
-            type="button"
-            onClick={onExit}
-            className="inline-flex min-h-[44px] items-center justify-center font-sans text-sm font-semibold text-navy underline underline-offset-4"
-          >
-            Voltar ao treino
-          </button>
-        </div>
+              <b className="block font-display text-base font-black">G{g}</b>
+              {GROUP_NOTES[g]}
+            </li>
+          );
+        })}
+      </ol>
 
-        <p className="mt-8 font-sans text-[13px] leading-relaxed text-muted">
-          Grupo 1: 90% ou mais dentro do tempo. Grupo 2: 90% ou mais fora do tempo, ou 75% a 89% dentro do tempo.
-          Grupo 3: 60% a 89% nos demais casos. Grupo 4: abaixo de 60%. Nada fica salvo neste aparelho.
-        </p>
+      <div className="mb-1 grid w-full grid-cols-3 gap-2.5">
+        <Kpi value={`${correct}/${total}`} label="acertos" />
+        <Kpi value={formatClock(elapsedMs)} label="tempo" />
+        <Kpi value={formatClock(standardMs)} label="tempo padrão" />
       </div>
 
-      {video ? (
-        <div className="relative z-[70]">
-          <YouTubeEmbedModal videoId={video.videoId} title={video.title} onClose={() => setVideo(null)} />
-        </div>
+      <div className="w-full rounded-2xl border border-white/15 bg-white/7 p-3">
+        <KumonChart correct={correct} total={total} elapsedMs={elapsedMs} standardMs={standardMs} />
+      </div>
+
+      <section className="mt-3 w-full text-left" aria-labelledby="assessment-cat-title">
+        <h3 id="assessment-cat-title" className="font-display text-base font-black">
+          Acertos por assunto
+        </h3>
+        <table className="mt-2.5 w-full overflow-hidden rounded-2xl border border-white/15 bg-white/7 text-[15px]">
+          <thead>
+            <tr className="border-b border-white/10 text-left text-[13px] text-white/70">
+              <th scope="col" className="px-4 py-2 font-bold">Assunto</th>
+              <th scope="col" className="px-4 py-2 text-right font-bold">Acertos</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row) => (
+              <tr key={row.categoryId} className="border-b border-white/10 last:border-b-0">
+                <th scope="row" className="break-words px-4 py-2.5 text-left font-bold">{row.name}</th>
+                <td className="px-4 py-2.5 text-right tabular-nums">
+                  {row.correct}/{row.total}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </section>
+
+      {missed.length > 0 ? (
+        <section className="mt-3 w-full text-left" aria-labelledby="assessment-missed-title">
+          <h3 id="assessment-missed-title" className="font-display text-base font-black">
+            Para rever
+          </h3>
+          <ul className="mt-2.5 divide-y divide-white/10 rounded-2xl border border-white/15 bg-white/7">
+            {missed.map((item) => (
+              <li key={item.itemId} className="flex items-center justify-between gap-3 px-4 py-2.5">
+                <p className="min-w-0 break-words text-[15px] font-bold">{item.title}</p>
+                {item.videoId ? (
+                  <a
+                    href={`https://www.youtube.com/watch?v=${encodeURIComponent(item.videoId)}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label={`Ver vídeo: ${item.title}`}
+                    className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full px-3 text-sm font-bold text-gold underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-paper"
+                  >
+                    <GameIcon name="play" className="size-4" />
+                    ver vídeo
+                  </a>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        </section>
       ) : null}
+
+      <p className="mt-3 text-[15px] text-white/80">A execução se prova no dojang, com o seu Kyosanim.</p>
+
+      <div className="mt-1 grid w-full max-w-[420px] gap-2.5">
+        {missed.length > 0 ? (
+          <GameButton variant="play" size="lg" className="uppercase" onClick={onTrainMissed}>
+            Treinar o que errei
+          </GameButton>
+        ) : null}
+        <GameButton variant={missed.length > 0 ? "ghost" : "play"} size={missed.length > 0 ? "md" : "lg"} className={missed.length > 0 ? "" : "uppercase"} onClick={onRetry}>
+          Refazer o desafio
+        </GameButton>
+        <GameButton variant="plain" onClick={onExit}>
+          Voltar ao início
+        </GameButton>
+      </div>
+
+      <p className="mt-4 text-[13px] leading-relaxed text-white/70">
+        Grupo 1: 90% ou mais dentro do tempo. Grupo 2: 90% ou mais fora do tempo, ou 75% a 89% dentro do tempo.
+        Grupo 3: 60% a 89% nos demais casos. Grupo 4: abaixo de 60%. Nada fica salvo neste aparelho.
+      </p>
     </div>
   );
 }
