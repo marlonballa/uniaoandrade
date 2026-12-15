@@ -49,7 +49,8 @@ Module._extensions[".ts"] = (loadedModule, filename) => {
 };
 
 const loadModule = Module.createRequire(import.meta.url);
-const { buildJourneyPhases, buildPhaseSteps, buildMapLayout, buildMapPath } = loadModule("./journey.ts");
+const { buildJourneyPhases, buildPhaseSteps, buildMapLayout, buildMapPath, phaseStars, RECALL_COUNT } = loadModule("./journey.ts");
+const { BIOMES, biomeKeyForBelt, biomeForBelt } = loadModule("./journey-art.ts");
 const { buildInitialGraduationCurriculum } = loadModule("./seed-server.ts");
 
 const view = (title, i) => ({ item: { id: `i${i}`, title }, originBelt: {}, isNewInTargetBelt: true, sequenceNumber: i + 1 });
@@ -68,7 +69,7 @@ test("desafio relampago entra a cada 3 movimentos com 3 opcoes distintas", () =>
   const items = ["A", "B", "C", "D", "E", "F", "G"].map(view);
   const steps = buildPhaseSteps(items, 1);
   const kinds = steps.map((step) => step.kind);
-  assert.deepEqual(kinds, ["item", "item", "item", "challenge", "item", "item", "item", "challenge", "item"]);
+  assert.deepEqual(kinds, ["item", "item", "item", "challenge", "item", "item", "item", "challenge", "item", "recall", "recall", "recall"]);
   for (const step of steps.filter((s) => s.kind === "challenge")) {
     assert.equal(step.options.length, 3);
     assert.equal(new Set(step.options.map((o) => o.item.title)).size, 3);
@@ -78,7 +79,42 @@ test("desafio relampago entra a cada 3 movimentos com 3 opcoes distintas", () =>
 
 test("fase com ate 3 movimentos nao tem desafio relampago", () => {
   const steps = buildPhaseSteps(["A", "B", "C"].map(view), 1);
-  assert.ok(steps.every((step) => step.kind === "item"));
+  assert.ok(steps.every((step) => step.kind !== "challenge"));
+});
+
+test("fase fecha com blocos ? de itens distintos da propria fase", () => {
+  const items = ["A", "B", "C", "D", "E"].map(view);
+  const recall = buildPhaseSteps(items, 3).filter((s) => s.kind === "recall");
+  assert.equal(recall.length, RECALL_COUNT);
+  assert.equal(new Set(recall.map((s) => s.view.item.id)).size, RECALL_COUNT);
+  assert.ok(recall.every((s) => items.includes(s.view)));
+  assert.equal(buildPhaseSteps(["A", "B"].map(view), 1).filter((s) => s.kind === "recall").length, 2);
+  assert.equal(buildPhaseSteps(["A"].map(view), 1).filter((s) => s.kind === "recall").length, 0);
+});
+
+test("estrelas pelos acertos no relampago", () => {
+  assert.equal(phaseStars(0, 0), 3);
+  assert.equal(phaseStars(2, 2), 3);
+  assert.equal(phaseStars(2, 3), 2);
+  assert.equal(phaseStars(1, 3), 1);
+});
+
+test("todo mundo tem bioma, inclusive faixas de duas cores", () => {
+  for (const color of ["white", "yellow", "yellow-green", "green", "green-blue", "blue", "blue-red", "red", "red-black", "black"]) {
+    const biome = biomeForBelt(color);
+    assert.ok(biome.name && biome.ground && biome.path, color);
+  }
+  assert.equal(biomeKeyForBelt("yellow-green"), "yellow");
+  const names = ["white", "yellow", "yellow-green", "green", "green-blue", "blue", "blue-red", "red", "red-black", "black"].map((c) => biomeForBelt(c).name);
+  assert.equal(new Set(names).size, names.length, "mundos com o mesmo nome");
+  assert.equal(biomeForBelt("red-black").night, true);
+  assert.equal(biomeForBelt("yellow-green").ground, BIOMES.yellow.ground);
+  assert.equal(biomeKeyForBelt("desconhecida"), "green");
+  for (const biome of Object.values(BIOMES)) {
+    for (const [c, r] of [biome.ground, biome.path, biome.water, ...biome.tufts]) {
+      assert.ok(c >= 0 && c < 22 && r >= 0 && r < 26, `ladrilho fora do arquivo em ${biome.name}`);
+    }
+  }
 });
 
 test("mapa cresce com o numero de fases e o caminho liga todas as paradas", () => {
@@ -100,6 +136,7 @@ test("varredura de sementes: fase e mapa sao reproduziveis e validos", () => {
     const first = buildPhaseSteps(items, seed);
     assert.deepEqual(buildPhaseSteps(items, seed), first, `semente ${seed} nao reproduz`);
     assert.equal(first.filter((s) => s.kind === "item").length, items.length);
+    assert.equal(first.filter((s) => s.kind === "recall").length, RECALL_COUNT);
     for (const step of first.filter((s) => s.kind === "challenge")) {
       const ids = step.options.map((o) => o.item.id);
       assert.equal(new Set(ids).size, ids.length, `semente ${seed} repete opcao`);

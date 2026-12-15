@@ -49,7 +49,20 @@ export const QUICK_CHALLENGE_EVERY = 3;
 
 export type PhaseStep =
   | { kind: "item"; view: CumulativeItemView; position: number }
-  | { kind: "challenge"; answer: CumulativeItemView; options: CumulativeItemView[] };
+  | { kind: "challenge"; answer: CumulativeItemView; options: CumulativeItemView[] }
+  | { kind: "recall"; view: CumulativeItemView; position: number };
+
+/** Blocos "?" no fim da fase: lembrar o nome antes de revelar. */
+export const RECALL_COUNT = 3;
+/** Tempo de cada desafio relâmpago. */
+export const QUICK_CHALLENGE_MS = 7000;
+
+/** Estrelas da fase pelos acertos no relâmpago (fase sem relâmpago vale 3). */
+export function phaseStars(hits: number, tries: number): 1 | 2 | 3 {
+  if (tries <= 0) return 3;
+  const rate = hits / tries;
+  return rate >= 0.9 ? 3 : rate >= 0.6 ? 2 : 1;
+}
 
 /**
  * Sequência da fase: os movimentos em ordem e, depois de cada grupo de 3, um desafio
@@ -75,6 +88,12 @@ export function buildPhaseSteps(items: readonly CumulativeItemView[], seed: numb
     if (distractors.length < 2) return;
     steps.push({ kind: "challenge", answer, options: shuffle([answer, ...distractors], rng) });
   });
+  // Fecha a fase com até 3 blocos "?" sorteados entre os itens (só quando há mais de um).
+  if (items.length > 1) {
+    shuffle([...items], rng)
+      .slice(0, Math.min(RECALL_COUNT, items.length))
+      .forEach((view, index) => steps.push({ kind: "recall", view, position: index + 1 }));
+  }
   return steps;
 }
 
