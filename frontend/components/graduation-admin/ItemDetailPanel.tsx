@@ -18,6 +18,7 @@ import { MAX_LOCAL_IMAGE_BYTES } from "@/lib/graduation/constants";
 import type { GraduationPersistenceMode } from "@/lib/graduation/db";
 import {
   extractYouTubeVideoId,
+  MAX_EXTRA_VIDEOS,
   GraduationValidationError,
   validatePersistedImageUrl,
 } from "@/lib/graduation/rules";
@@ -35,6 +36,7 @@ export type ItemUpdatePatch = {
   notes?: string;
   videoId?: string | null;
   videoTitle?: string | null;
+  extraVideoIds?: string[];
   imageUrl?: string | null;
   imageAlt?: string | null;
 };
@@ -133,6 +135,12 @@ function ItemDetailForm({
   const [notes, setNotes] = useState(item.notes);
   const [videoInput, setVideoInput] = useState(item.videoId ?? "");
   const [videoTitle, setVideoTitle] = useState(item.videoTitle ?? "");
+  const [extraVideoInputs, setExtraVideoInputs] = useState<string[]>(
+    () => item.extraVideoIds ?? [],
+  );
+  const [previewVideo, setPreviewVideo] = useState<{ videoId: string; title: string } | null>(
+    null,
+  );
   const [imageUrl, setImageUrl] = useState(item.imageUrl ?? "");
   const [imageAlt, setImageAlt] = useState(item.imageAlt ?? "");
   const [imageError, setImageError] = useState("");
@@ -160,6 +168,28 @@ function ItemDetailForm({
       ? "Link ou código do YouTube inválido. Cole um endereço válido do YouTube ou o código de 11 caracteres."
       : "";
 
+  const parsedExtraVideos = useMemo(
+    () =>
+      extraVideoInputs.map((raw) => {
+        const trimmed = raw.trim();
+        return { trimmed, videoId: trimmed ? extractYouTubeVideoId(trimmed) : null };
+      }),
+    [extraVideoInputs],
+  );
+  const extraVideosInvalid = parsedExtraVideos.some(
+    (entry) => entry.trimmed.length > 0 && entry.videoId === null,
+  );
+  const normalizedDraftExtraVideoIds = useMemo(() => {
+    const ids: string[] = [];
+    for (const entry of parsedExtraVideos) {
+      if (entry.videoId && entry.videoId !== parsedVideoId && !ids.includes(entry.videoId)) {
+        ids.push(entry.videoId);
+      }
+    }
+    return ids;
+  }, [parsedExtraVideos, parsedVideoId]);
+  const canAddExtraVideo = extraVideoInputs.length < MAX_EXTRA_VIDEOS;
+
   const isLocalDataImage =
     persistenceMode === "local" && imageUrl.startsWith("data:image/");
   const canPreviewImage =
@@ -182,11 +212,14 @@ function ItemDetailForm({
     (trimmedVideoInput.length > 0 && parsedVideoId === null) ||
     normalizedDraftVideoId !== item.videoId ||
     normalizedDraftVideoTitle !== item.videoTitle ||
+    extraVideosInvalid ||
+    normalizedDraftExtraVideoIds.join(",") !== (item.extraVideoIds ?? []).join(",") ||
     normalizedDraftImageUrl !== item.imageUrl ||
     normalizedDraftImageAlt !== item.imageAlt;
 
   const handleCloseVideoModal = useCallback(() => {
     setVideoPreviewOpen(false);
+    setPreviewVideo(null);
   }, []);
 
   const handleCloseImageModal = useCallback(() => {
@@ -195,7 +228,7 @@ function ItemDetailForm({
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (formBusy || !title.trim() || videoValidationError) {
+    if (formBusy || !title.trim() || videoValidationError || extraVideosInvalid) {
       return;
     }
 
@@ -225,6 +258,7 @@ function ItemDetailForm({
         notes: notes.trim(),
         videoId: normalizedDraftVideoId,
         videoTitle: normalizedDraftVideoTitle,
+        extraVideoIds: normalizedDraftExtraVideoIds,
         imageUrl: validatedImageUrl,
         imageAlt: validatedImageAlt,
       });
@@ -235,6 +269,14 @@ function ItemDetailForm({
         setNotes(notes.trim());
         setVideoInput(normalizedDraftVideoId ?? "");
         setVideoTitle(normalizedDraftVideoTitle ?? "");
+        // Sem vídeo principal, o primeiro extra vira o principal ao salvar.
+        if (!normalizedDraftVideoId && normalizedDraftExtraVideoIds.length > 0) {
+          setVideoInput(normalizedDraftExtraVideoIds[0]);
+          setVideoTitle("");
+          setExtraVideoInputs(normalizedDraftExtraVideoIds.slice(1));
+        } else {
+          setExtraVideoInputs(normalizedDraftExtraVideoIds);
+        }
         setImageUrl(validatedImageUrl ?? "");
         setImageAlt(validatedImageAlt ?? "");
         setImageError("");
@@ -264,8 +306,10 @@ function ItemDetailForm({
       try {
         const result = await onSave(item.id, { videoId: null, videoTitle: null });
         if (result.ok) {
-          setVideoInput("");
+          const persistedExtras = item.extraVideoIds ?? [];
+          setVideoInput(persistedExtras[0] ?? "");
           setVideoTitle("");
+          setExtraVideoInputs(persistedExtras.slice(1));
         } else {
           setSaveError(result.error);
         }
@@ -531,7 +575,7 @@ function ItemDetailForm({
 
         <fieldset className="space-y-3 rounded-2xl border border-line bg-surface/65 p-3.5">
           <legend className="px-1 font-sans text-xs font-semibold text-ink">
-            Vídeo do YouTube (1 para 1)
+            Vídeo do YouTube
           </legend>
 
           <div>
@@ -611,6 +655,92 @@ function ItemDetailForm({
               </div>
             </div>
           ) : null}
+
+          <div className="space-y-2 border-t border-line pt-3">
+            <p className="font-sans text-[11px] font-semibold text-muted">
+              Outros vídeos (opcional)
+            </p>
+            {extraVideoInputs.map((value, index) => {
+              const parsed = parsedExtraVideos[index];
+              const invalid = parsed.trimmed.length > 0 && parsed.videoId === null;
+              const inputId = `item-detail-extra-video-${index}`;
+              return (
+                <div key={index} className="rounded-xl border border-line bg-white p-2.5">
+                  <label htmlFor={inputId} className="sr-only">
+                    {`Vídeo extra ${index + 1}`}
+                  </label>
+                  <div className="flex items-center gap-2">
+                    {parsed.videoId ? (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setPreviewVideo({
+                            videoId: parsed.videoId as string,
+                            title: `${title.trim() || item.title} · vídeo ${index + 2}`,
+                          })
+                        }
+                        aria-label={`Assistir vídeo extra ${index + 1}`}
+                        className="h-10 w-16 shrink-0 overflow-hidden rounded-md border border-line bg-navy-deep"
+                      >
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={`https://img.youtube.com/vi/${encodeURIComponent(parsed.videoId)}/default.jpg`}
+                          alt=""
+                          className="h-full w-full object-cover"
+                        />
+                      </button>
+                    ) : null}
+                    <input
+                      id={inputId}
+                      type="text"
+                      disabled={formBusy}
+                      value={value}
+                      onChange={(event) => {
+                        const next = event.target.value;
+                        setExtraVideoInputs((current) =>
+                          current.map((entry, entryIndex) => (entryIndex === index ? next : entry)),
+                        );
+                        setSaveError("");
+                      }}
+                      placeholder="https://www.youtube.com/watch?v=..."
+                      className={`${inputClass} min-w-0 flex-1`}
+                    />
+                    <button
+                      type="button"
+                      disabled={formBusy}
+                      onClick={() =>
+                        setExtraVideoInputs((current) =>
+                          current.filter((_, entryIndex) => entryIndex !== index),
+                        )
+                      }
+                      aria-label={`Remover vídeo extra ${index + 1}`}
+                      className="shrink-0 rounded-lg border border-line px-2.5 py-1.5 font-sans text-xs font-semibold text-red-deep transition hover:border-red hover:bg-red/5 disabled:opacity-50"
+                    >
+                      Remover
+                    </button>
+                  </div>
+                  {invalid ? (
+                    <p role="alert" className="mt-1 font-sans text-xs text-red-deep">
+                      Link ou código do YouTube inválido.
+                    </p>
+                  ) : null}
+                </div>
+              );
+            })}
+            {canAddExtraVideo ? (
+              <button
+                type="button"
+                disabled={formBusy}
+                onClick={() => setExtraVideoInputs((current) => [...current, ""])}
+                className={buttonSecondary}
+              >
+                + Adicionar outro vídeo
+              </button>
+            ) : null}
+            <p className="font-sans text-[11px] leading-relaxed text-muted">
+              No treino, cada pergunta de vídeo sorteia um dos vídeos do item.
+            </p>
+          </div>
         </fieldset>
 
         <fieldset className="space-y-3 rounded-2xl border border-line bg-surface/65 p-3.5">
@@ -778,7 +908,13 @@ function ItemDetailForm({
 
         <button
           type="submit"
-          disabled={formBusy || !isDirty || !title.trim() || Boolean(videoValidationError)}
+          disabled={
+            formBusy ||
+            !isDirty ||
+            !title.trim() ||
+            Boolean(videoValidationError) ||
+            extraVideosInvalid
+          }
           className={buttonPrimary}
         >
           {isSubmitting || isSaving ? "Salvando alterações..." : "Salvar alterações do item"}
@@ -803,6 +939,14 @@ function ItemDetailForm({
           Arquivar movimento
         </button>
       </div>
+
+      {previewVideo ? (
+        <YouTubeEmbedModal
+          videoId={previewVideo.videoId}
+          title={previewVideo.title}
+          onClose={handleCloseVideoModal}
+        />
+      ) : null}
 
       {videoPreviewOpen && parsedVideoId ? (
         <YouTubeEmbedModal

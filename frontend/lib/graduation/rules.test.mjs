@@ -64,6 +64,7 @@ const {
   archiveItem,
   restoreItem,
   permanentlyDeleteItem,
+  getItemVideoIds,
 } = loadModule("./rules.ts");
 
 function createSampleCurriculum() {
@@ -720,4 +721,30 @@ test("non-cumulative category shows only target belt items regardless of cumulat
     name: "Defesa Pessoal Extra",
   });
   assert.equal(createdDefault.category.cumulative, true);
+});
+
+test("itens aceitam vários vídeos: extras sem repetição, primeiro extra vira principal sem vídeo principal", () => {
+  const base = createSampleCurriculum();
+  const categoryId = base.categories[0].id;
+  const created = createItem(base, {
+    categoryId,
+    beltSlug: "branca",
+    title: "Movimento com vários vídeos",
+    videoId: "https://youtu.be/AAAAAAAAAAA",
+    extraVideoIds: ["https://www.youtube.com/watch?v=BBBBBBBBBBB", "AAAAAAAAAAA", " ", "BBBBBBBBBBB"],
+  });
+  assert.equal(created.item.videoId, "AAAAAAAAAAA");
+  assert.deepEqual(created.item.extraVideoIds, ["BBBBBBBBBBB"]);
+  assert.deepEqual(getItemVideoIds(created.item), ["AAAAAAAAAAA", "BBBBBBBBBBB"]);
+
+  const removedMain = updateItem(created.curriculum, created.item.id, { videoId: null, videoTitle: null });
+  const promoted = removedMain.items.find((item) => item.id === created.item.id);
+  assert.equal(promoted.videoId, "BBBBBBBBBBB");
+  assert.deepEqual(promoted.extraVideoIds, []);
+
+  assert.throws(
+    () => updateItem(created.curriculum, created.item.id, { extraVideoIds: ["não é vídeo"] }),
+    GraduationValidationError,
+  );
+  assert.deepEqual(getItemVideoIds({ videoId: "CCCCCCCCCCC" }), ["CCCCCCCCCCC"]);
 });

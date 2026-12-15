@@ -1,4 +1,4 @@
-import { buildCumulativeExamView } from "@/lib/graduation/rules";
+import { buildCumulativeExamView, getItemVideoIds } from "@/lib/graduation/rules";
 import type { BeltSlug, GraduationCurriculum, GraduationItem } from "@/lib/graduation/types";
 import type { StudyMedia, StudyPoolEntry } from "@/lib/graduation/study-types";
 
@@ -11,6 +11,16 @@ export function itemMedia(item: GraduationItem): StudyMedia | null {
     return { kind: "image", url: item.imageUrl, alt };
   }
   return null;
+}
+
+/** Todas as mídias de vídeo do item (principal primeiro); sem vídeo, a mídia padrão. */
+export function itemMediaVariants(item: GraduationItem): StudyMedia[] {
+  const videos = getItemVideoIds(item);
+  if (videos.length > 0) {
+    return videos.map((videoId) => ({ kind: "video", videoId }));
+  }
+  const media = itemMedia(item);
+  return media ? [media] : [];
 }
 
 /** Chave da mídia do item (vídeo, senão imagem): itens com a mesma chave mostram a mesma coisa. */

@@ -1170,7 +1170,7 @@ export default function GraduationAdminClient({
       </header>
 
       <main className="mx-auto max-w-[1440px] px-4 py-6 sm:px-8 sm:py-8">
-        <div className="flex flex-col gap-5 border-b border-line pb-5 lg:flex-row lg:items-end lg:justify-between">
+        <div className="flex flex-col gap-5 border-b border-line pb-5">
           <div>
             <p className="font-sans text-xs font-semibold uppercase tracking-[0.17em] text-red">
               Central de Graduação
@@ -1183,7 +1183,7 @@ export default function GraduationAdminClient({
           <div
             role="tablist"
             aria-label="Seções do painel de graduação"
-            className="flex flex-wrap gap-1.5 rounded-2xl border border-line bg-white p-1.5 shadow-xs"
+            className="flex max-w-full flex-nowrap gap-1.5 self-start overflow-x-auto rounded-2xl border border-line bg-white p-1.5 shadow-xs"
           >
             {tabs.map((tab) => {
               const selected = activeTab === tab.id;
@@ -1194,7 +1194,7 @@ export default function GraduationAdminClient({
                   role="tab"
                   aria-selected={selected}
                   onClick={() => switchTab(tab.id)}
-                  className={`min-h-9 rounded-xl px-3.5 py-2 font-sans text-xs font-semibold transition sm:text-sm ${
+                  className={`min-h-9 shrink-0 whitespace-nowrap rounded-xl px-3.5 py-2 font-sans text-xs font-semibold transition sm:text-sm ${
                     selected
                       ? "bg-navy-deep text-paper shadow-xs"
                       : "text-muted hover:bg-surface hover:text-ink"
@@ -1261,21 +1261,12 @@ export default function GraduationAdminClient({
             <div className="grid gap-5 lg:grid-cols-[260px_minmax(0,1fr)_minmax(340px,400px)] lg:items-start">
               <section className="rounded-2xl border border-line bg-white p-4 shadow-sm">
                 <div>
-                  <div className="flex items-center justify-between gap-2">
-                    <label
-                      htmlFor="editor-category-select"
-                      className="font-sans text-[11px] font-semibold uppercase tracking-[0.15em] text-red"
-                    >
-                      Categoria
-                    </label>
-                    <button
-                      type="button"
-                      onClick={() => switchTab("categories")}
-                      className="font-sans text-xs font-semibold text-navy-light underline decoration-line underline-offset-4 hover:text-navy-deep"
-                    >
-                      Gerenciar categorias
-                    </button>
-                  </div>
+                  <label
+                    htmlFor="editor-category-select"
+                    className="block font-sans text-[11px] font-semibold uppercase tracking-[0.15em] text-red"
+                  >
+                    Categoria
+                  </label>
 
                   <div
                     className={

@@ -1,4 +1,4 @@
-import { itemMedia, mediaKey } from "@/lib/graduation/study-pool";
+import { itemMedia, itemMediaVariants, mediaKey } from "@/lib/graduation/study-pool";
 import { createRng, shuffle, type Rng } from "@/lib/graduation/study-random";
 import {
   STUDY_STANDARD_MS,
@@ -203,15 +203,23 @@ export function buildSingleAnswerExercise(
 
   const targetKey = mediaKey(media);
   if (format === "media-to-name") {
-    // Alternativa com a mesma mídia do alvo deixaria duas respostas certas.
-    const otherMedia = categoryEntries.filter((entry) => mediaKeyOf(entry) !== targetKey);
+    // Com vários vídeos, cada pergunta sorteia um deles.
+    const variants = itemMediaVariants(target.item);
+    const promptMedia = variants.length > 1 ? variants[Math.floor(rng() * variants.length)] : media;
+    // Alternativa que mostra algum vídeo do alvo deixaria duas respostas certas.
+    const targetKeys = new Set(variants.map(mediaKey));
+    const otherMedia = categoryEntries.filter(
+      (entry) =>
+        mediaKeyOf(entry) !== targetKey &&
+        !itemMediaVariants(entry.item).some((variant) => targetKeys.has(mediaKey(variant))),
+    );
     const distractors = pickDistractors(target, otherMedia, CHOICE_OPTIONS - 1, rng, titleOf);
     if (distractors.length < CHOICE_OPTIONS - 1) return null;
     return {
       ...base,
       variant: null,
       prompt: "Qual é o nome deste movimento?",
-      promptMedia: media,
+      promptMedia,
       options: shuffleOptions(
         [target, ...distractors].map((entry) => ({ id: entry.item.id, label: titleOf(entry), media: null })),
         rng,
