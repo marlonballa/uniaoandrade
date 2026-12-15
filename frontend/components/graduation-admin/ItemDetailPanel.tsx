@@ -141,6 +141,22 @@ const SINGLE_ANSWER_LABEL: Record<CategoryAnswerStyle, string> = {
   "study-only": "Resumo curto",
 };
 
+const GOAL_UNITS = ["repetições", "segundos", "minutos", "metros", "voltas", "séries"];
+
+/** "10 repetições" → { amount: "10", unit: "repetições" }; texto sem número vira só unidade. */
+function parseGoal(value: string): { amount: string; unit: string } {
+  const match = value.trim().match(/^(\d+(?:[.,]\d+)?)\s*(.*)$/);
+  if (!match) return { amount: "", unit: value.trim() };
+  return { amount: match[1].replace(",", "."), unit: match[2] };
+}
+
+function composeGoal(amount: string, unit: string): string {
+  const number = amount.trim();
+  const text = unit.replace(/^\s+/, "");
+  if (number === "") return text;
+  return text === "" ? number : `${number} ${text}`;
+}
+
 function answerTypeLabel(type: AnswerType, style: CategoryAnswerStyle): string {
   if (type === "none") return "Sem resposta";
   if (type === "multiple") return "Com várias opções";
@@ -240,7 +256,16 @@ function ItemDetailForm({
   const answerTypes: AnswerType[] =
     allowMultiple || answerType === "multiple" ? ["none", "single", "multiple"] : ["none", "single"];
   // Só o campo do tipo escolhido é salvo; o outro vai vazio.
-  const draftSubtitle = answerType === "single" ? subtitle.trim() : "";
+  const goal = parseGoal(subtitle);
+  // Meta só vale com número: sem número, nada é salvo.
+  const draftSubtitle =
+    answerType !== "single"
+      ? ""
+      : answerStyle === "exercise-goal"
+        ? goal.amount.trim() === ""
+          ? ""
+          : composeGoal(goal.amount, goal.unit).trim()
+        : subtitle.trim();
   const draftAnswerItems = answerType === "multiple" ? answerItems : [];
 
   const isDirty =
@@ -587,18 +612,56 @@ function ItemDetailForm({
               >
                 {CATEGORY_ANSWER_STYLE_COPY[answerStyle].subtitleLabel.replace(/ \(opcional\)$/, "")}
               </label>
-              <input
-                id="item-detail-subtitle"
-                type="text"
-                disabled={formBusy}
-                value={subtitle}
-                onChange={(event) => {
-                  setSubtitle(event.target.value);
-                  setSaveError("");
-                }}
-                placeholder={CATEGORY_ANSWER_STYLE_COPY[answerStyle].subtitlePlaceholder || "Ex.: Base avançada com defesa baixa"}
-                className={`${inputClass} mt-1.5`}
-              />
+              {answerStyle === "exercise-goal" ? (
+                <div className="mt-1.5 flex gap-2">
+                  <input
+                    id="item-detail-subtitle"
+                    type="number"
+                    inputMode="decimal"
+                    min={0}
+                    step="any"
+                    disabled={formBusy}
+                    value={goal.amount}
+                    onChange={(event) => {
+                      setSubtitle(composeGoal(event.target.value, goal.unit));
+                      setSaveError("");
+                    }}
+                    placeholder="Ex.: 10"
+                    className={`${inputClass} w-28 shrink-0 tabular-nums`}
+                  />
+                  <input
+                    aria-label="Unidade da meta"
+                    type="text"
+                    list="item-detail-goal-units"
+                    disabled={formBusy}
+                    value={goal.unit}
+                    onChange={(event) => {
+                      setSubtitle(composeGoal(goal.amount, event.target.value));
+                      setSaveError("");
+                    }}
+                    placeholder="repetições"
+                    className={`${inputClass} min-w-0 flex-1`}
+                  />
+                  <datalist id="item-detail-goal-units">
+                    {GOAL_UNITS.map((unit) => (
+                      <option key={unit} value={unit} />
+                    ))}
+                  </datalist>
+                </div>
+              ) : (
+                <input
+                  id="item-detail-subtitle"
+                  type="text"
+                  disabled={formBusy}
+                  value={subtitle}
+                  onChange={(event) => {
+                    setSubtitle(event.target.value);
+                    setSaveError("");
+                  }}
+                  placeholder={CATEGORY_ANSWER_STYLE_COPY[answerStyle].subtitlePlaceholder || "Ex.: Base avançada com defesa baixa"}
+                  className={`${inputClass} mt-1.5`}
+                />
+              )}
             </div>
           ) : null}
 
