@@ -1,4 +1,4 @@
-import { isCategoryAnswerStyle } from "./answer-style";
+import { isCategoryAnswerStyle, isItemAnswerType } from "./answer-style";
 import {
   GRADUATION_STORAGE_KEY,
   MAX_LOCAL_IMAGE_BYTES,
@@ -82,6 +82,7 @@ function isValidItem(value: unknown): value is GraduationItem {
     (value.answerItems === undefined ||
       (Array.isArray(value.answerItems) &&
         value.answerItems.every((entry) => typeof entry === "string"))) &&
+    (value.answerType === undefined || isItemAnswerType(value.answerType)) &&
     isNullableString(value.imageUrl) &&
     isNullableString(value.imageAlt) &&
     typeof value.order === "number" &&

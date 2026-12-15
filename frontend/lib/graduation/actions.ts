@@ -17,8 +17,8 @@ import {
   updateItem,
   validatePersistedImageUrl,
 } from "./rules";
-import { isCategoryAnswerStyle } from "./answer-style";
-import type { BeltSlug, CategoryAnswerStyle, GraduationCurriculum } from "./types";
+import { isCategoryAnswerStyle, isItemAnswerType } from "./answer-style";
+import type { BeltSlug, CategoryAnswerStyle, GraduationCurriculum, ItemAnswerType } from "./types";
 
 export type GraduationAdminAction =
   | {
@@ -57,6 +57,7 @@ export type GraduationAdminAction =
       videoTitle?: string | null;
       extraVideoIds?: string[];
       answerItems?: string[];
+      answerType?: ItemAnswerType;
       imageUrl?: string | null;
       imageAlt?: string | null;
     }
@@ -72,6 +73,7 @@ export type GraduationAdminAction =
         videoTitle?: string | null;
         extraVideoIds?: string[];
         answerItems?: string[];
+        answerType?: ItemAnswerType;
         imageUrl?: string | null;
         imageAlt?: string | null;
       };
@@ -126,6 +128,16 @@ function optionalAnswerStyle(value: unknown): CategoryAnswerStyle | undefined {
   }
   if (!isCategoryAnswerStyle(value)) {
     throw new GraduationValidationError("Estilo de resposta da categoria inválido.");
+  }
+  return value;
+}
+
+function optionalItemAnswerType(value: unknown): ItemAnswerType | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+  if (!isItemAnswerType(value)) {
+    throw new GraduationValidationError("Tipo de resposta do item inválido.");
   }
   return value;
 }
@@ -312,6 +324,7 @@ export function parseGraduationAdminAction(raw: unknown): GraduationAdminAction 
         videoTitle: optionalNullableString(payload.videoTitle, "Título do vídeo inválido."),
         extraVideoIds: optionalStringArray(payload.extraVideoIds),
         answerItems: optionalStringArray(payload.answerItems),
+        answerType: optionalItemAnswerType(payload.answerType),
         imageUrl: parseOptionalPersistedImageUrl(payload.imageUrl),
         imageAlt: optionalNullableString(payload.imageAlt, "Texto alternativo da imagem inválido."),
       };
@@ -331,6 +344,7 @@ export function parseGraduationAdminAction(raw: unknown): GraduationAdminAction 
         videoTitle?: string | null;
         extraVideoIds?: string[];
         answerItems?: string[];
+        answerType?: ItemAnswerType;
         imageUrl?: string | null;
         imageAlt?: string | null;
       } = {};
@@ -370,6 +384,9 @@ export function parseGraduationAdminAction(raw: unknown): GraduationAdminAction 
       }
       if (patchRaw.answerItems !== undefined) {
         patch.answerItems = optionalStringArray(patchRaw.answerItems);
+      }
+      if (patchRaw.answerType !== undefined) {
+        patch.answerType = optionalItemAnswerType(patchRaw.answerType);
       }
       if (patchRaw.imageUrl !== undefined) {
         patch.imageUrl = parseOptionalPersistedImageUrl(patchRaw.imageUrl);
@@ -480,6 +497,7 @@ export function applyGraduationAction(
         videoTitle: action.videoTitle,
         extraVideoIds: action.extraVideoIds,
         answerItems: action.answerItems,
+        answerType: action.answerType,
         imageUrl: action.imageUrl,
         imageAlt: action.imageAlt,
       }).curriculum;

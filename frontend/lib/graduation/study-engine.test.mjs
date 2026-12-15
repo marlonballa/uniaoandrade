@@ -1177,3 +1177,25 @@ test("resposta com varios itens: o que vem depois, intruso e ordem", () => {
   assert.equal(kuk.options.length, 4);
   assert.ok(eligibleFormats(pool, "qa").includes("order"));
 });
+
+test("categoryContentKind: tipo de resposta escolhido no item manda no modo automático", () => {
+  // Sem tipos, "Hana / Um" parece nome e significado.
+  assert.equal(categoryContentKind([{ title: "Hana", subtitle: "Um" }]), "name-meaning");
+  // Com tipos, vence a maioria dos itens tipados.
+  assert.equal(
+    categoryContentKind([
+      { title: "Flexão", subtitle: "10 repetições", answerType: "goal" },
+      { title: "Abdominal", subtitle: "Abdominal", answerType: "goal" },
+      { title: "Hana", subtitle: "Um", answerType: "translation" },
+    ]),
+    "exercise-goal",
+  );
+  assert.equal(
+    categoryContentKind([
+      { title: "Juramento", answerItems: ["a", "b"], answerType: "list" },
+      { title: "Nome do estilo", subtitle: "Tam-Hwa", answerType: "answer" },
+      { title: "Sem resposta", subtitle: "", answerType: "none" },
+    ]),
+    "question-answer",
+  );
+});

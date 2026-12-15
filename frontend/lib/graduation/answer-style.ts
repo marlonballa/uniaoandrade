@@ -1,4 +1,27 @@
-import type { CategoryAnswerStyle } from "@/lib/graduation/types";
+import type { CategoryAnswerStyle, ItemAnswerType } from "@/lib/graduation/types";
+
+export const ITEM_ANSWER_TYPES: readonly ItemAnswerType[] = ["none", "translation", "answer", "goal", "list"];
+
+export const ITEM_ANSWER_TYPE_LABELS: Record<ItemAnswerType, string> = {
+  none: "Sem resposta",
+  translation: "Tradução ou significado",
+  answer: "Resposta curta",
+  goal: "Meta (número)",
+  list: "Com várias opções",
+};
+
+export function isItemAnswerType(value: unknown): value is ItemAnswerType {
+  return typeof value === "string" && (ITEM_ANSWER_TYPES as readonly string[]).includes(value);
+}
+
+/** Estilo de categoria que cada tipo de item pede. */
+const STYLE_OF_ITEM_TYPE: Record<Exclude<ItemAnswerType, "none">, DetectedAnswerStyleBase> = {
+  translation: "name-meaning",
+  answer: "question-answer",
+  list: "question-answer",
+  goal: "exercise-goal",
+};
+type DetectedAnswerStyleBase = "name-meaning" | "question-answer" | "exercise-goal";
 
 /** Estilos que geram perguntas (sem "auto" e "só para estudar"). */
 export type DetectedAnswerStyle = Exclude<CategoryAnswerStyle, "auto" | "study-only">;
@@ -94,9 +117,19 @@ function isGoalSubtitle(subtitle: string): boolean {
  * senão → nome e significado.
  */
 export function categoryContentKind(
-  items: { title: string; subtitle?: string | null; answerItems?: string[] }[],
+  items: { title: string; subtitle?: string | null; answerItems?: string[]; answerType?: ItemAnswerType }[],
 ): DetectedAnswerStyle {
   if (items.length === 0) return "name-meaning";
+  // Tipos escolhidos no Construtor mandam: vence o estilo pedido pela maioria dos itens com tipo.
+  const votes = new Map<DetectedAnswerStyleBase, number>();
+  for (const item of items) {
+    if (!item.answerType || item.answerType === "none") continue;
+    const style = STYLE_OF_ITEM_TYPE[item.answerType];
+    votes.set(style, (votes.get(style) ?? 0) + 1);
+  }
+  if (votes.size > 0) {
+    return [...votes.entries()].sort((a, b) => b[1] - a[1])[0][0];
+  }
   const questions = items.filter(
     (item) => isQuestionTitle(item.title) || answerItemsOf(item).length >= 2,
   ).length;
