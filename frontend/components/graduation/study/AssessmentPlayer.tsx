@@ -12,7 +12,7 @@ import { createRng, randomSeed } from "@/lib/graduation/study-random";
 import { buildStudyReport } from "@/lib/graduation/study-report";
 import type { SingleAnswerExercise, StudyAnswer } from "@/lib/graduation/study-types";
 import type { GraduationCurriculum } from "@/lib/graduation/types";
-import AssessmentResult, { type MissedItemView } from "./AssessmentResult";
+import AssessmentResult, { type CategoryResultRow } from "./AssessmentResult";
 import ExerciseRenderer from "./ExerciseRenderer";
 import { focusOnMount, type ExerciseResult } from "./ExerciseShared";
 import { GameButton } from "./game/GameButton";
@@ -163,20 +163,31 @@ export default function AssessmentPlayer({ curriculum, beltSlug, onExit, onTrain
   const belt = curriculum.belts.find((b) => b.slug === beltSlug);
   const beltName = belt?.name ?? "";
 
-  const missed = useMemo<MissedItemView[]>(() => {
+  // Todas as categorias cobradas na faixa (pelo Construtor), na ordem dele; as que não tiveram
+  // pergunta neste desafio aparecem com total 0.
+  const rows = useMemo<CategoryResultRow[]>(() => {
     if (!summary) return [];
-    const byId = new Map(buildStudyPool(curriculum, beltSlug).map((entry) => [entry.item.id, entry.item]));
-    return summary.missedItemIds.flatMap((itemId) => {
-      const item = byId.get(itemId);
-      return item ? [{ itemId, title: item.title, videoId: item.videoId ?? null }] : [];
-    });
+    const counts = new Map(summary.byCategory.map((row) => [row.categoryId, row]));
+    const seen = new Set<string>();
+    const result: CategoryResultRow[] = [];
+    for (const entry of buildStudyPool(curriculum, beltSlug)) {
+      if (seen.has(entry.category.id)) continue;
+      seen.add(entry.category.id);
+      const count = counts.get(entry.category.id);
+      result.push({
+        categoryId: entry.category.id,
+        name: entry.category.name,
+        correct: count?.correct ?? 0,
+        total: count?.total ?? 0,
+      });
+    }
+    for (const row of summary.byCategory) {
+      if (seen.has(row.categoryId)) continue;
+      const name = curriculum.categories.find((c) => c.id === row.categoryId)?.name ?? "Categoria";
+      result.push({ ...row, name });
+    }
+    return result;
   }, [summary, curriculum, beltSlug]);
-
-  const rows = useMemo(() => {
-    if (!summary) return [];
-    const names = new Map(curriculum.categories.map((c) => [c.id, c.name]));
-    return summary.byCategory.map((row) => ({ ...row, name: names.get(row.categoryId) ?? "Categoria" }));
-  }, [summary, curriculum.categories]);
 
   if (test === undefined) {
     return (
@@ -250,7 +261,7 @@ export default function AssessmentPlayer({ curriculum, beltSlug, onExit, onTrain
           elapsedMs={test.finalElapsedMs}
           standardMs={test.standardMs}
           rows={rows}
-          missed={missed}
+          hasMissed={summary.missedItemIds.length > 0}
           onTrainMissed={() => onTrainMissed(summary.missedItemIds)}
           onRetry={() => setRetryTick((tick) => tick + 1)}
           onExit={onExit}

@@ -24,6 +24,7 @@ import {
 } from "@/lib/graduation/rules";
 import { validateLocalImageSize } from "@/lib/graduation/storage";
 import { CATEGORY_ANSWER_STYLE_COPY } from "@/lib/graduation/answer-style";
+import { AnswerChipsInput } from "./AnswerChipsInput";
 import type {
   BeltSlug,
   CategoryAnswerStyle,
@@ -125,6 +126,27 @@ type ItemDetailFormProps = {
   onSessionExpired?: () => void;
 };
 
+type AnswerType = "none" | "single" | "multiple";
+
+function initialAnswerType(item: { subtitle: string; answerItems?: string[] }): AnswerType {
+  if ((item.answerItems ?? []).length > 0) return "multiple";
+  return item.subtitle.trim() !== "" ? "single" : "none";
+}
+
+const SINGLE_ANSWER_LABEL: Record<CategoryAnswerStyle, string> = {
+  auto: "Texto curto",
+  "name-meaning": "Tradução",
+  "question-answer": "Resposta curta",
+  "exercise-goal": "Meta",
+  "study-only": "Resumo curto",
+};
+
+function answerTypeLabel(type: AnswerType, style: CategoryAnswerStyle): string {
+  if (type === "none") return "Sem resposta";
+  if (type === "multiple") return "Com várias opções";
+  return SINGLE_ANSWER_LABEL[style];
+}
+
 function ItemDetailForm({
   item,
   belts,
@@ -141,7 +163,8 @@ function ItemDetailForm({
   const [subtitle, setSubtitle] = useState(item.subtitle);
   const [beltSlug, setBeltSlug] = useState<BeltSlug>(item.beltSlug);
   const [notes, setNotes] = useState(item.notes);
-  const [answerItemsText, setAnswerItemsText] = useState(() => (item.answerItems ?? []).join("\n"));
+  const [answerItems, setAnswerItems] = useState<string[]>(() => item.answerItems ?? []);
+  const [answerType, setAnswerType] = useState<AnswerType>(() => initialAnswerType(item));
   const [videoInput, setVideoInput] = useState(item.videoId ?? "");
   const [videoTitle, setVideoTitle] = useState(item.videoTitle ?? "");
   const [extraVideoInputs, setExtraVideoInputs] = useState<string[]>(
@@ -213,17 +236,17 @@ function ItemDetailForm({
   const normalizedDraftImageAlt =
     normalizedDraftImageUrl && imageAlt.trim() ? imageAlt.trim() : null;
 
-  const draftAnswerItems = answerItemsText
-    .split("\n")
-    .map((line) => line.trim())
-    .filter((line) => line !== "");
-  const showAnswerItems =
-    answerStyle === "auto" || answerStyle === "question-answer" || (item.answerItems ?? []).length > 0;
+  const allowMultiple = answerStyle !== "exercise-goal" && answerStyle !== "name-meaning";
+  const answerTypes: AnswerType[] =
+    allowMultiple || answerType === "multiple" ? ["none", "single", "multiple"] : ["none", "single"];
+  // Só o campo do tipo escolhido é salvo; o outro vai vazio.
+  const draftSubtitle = answerType === "single" ? subtitle.trim() : "";
+  const draftAnswerItems = answerType === "multiple" ? answerItems : [];
 
   const isDirty =
     draftAnswerItems.join("\n") !== (item.answerItems ?? []).join("\n") ||
     title.trim() !== item.title ||
-    subtitle.trim() !== item.subtitle ||
+    draftSubtitle !== item.subtitle ||
     beltSlug !== item.beltSlug ||
     notes.trim() !== item.notes ||
     (trimmedVideoInput.length > 0 && parsedVideoId === null) ||
@@ -270,7 +293,7 @@ function ItemDetailForm({
     try {
       const result = await onSave(item.id, {
         title: title.trim(),
-        subtitle: subtitle.trim(),
+        subtitle: draftSubtitle,
         beltSlug,
         notes: notes.trim(),
         videoId: normalizedDraftVideoId,
@@ -283,9 +306,9 @@ function ItemDetailForm({
 
       if (result.ok) {
         setTitle(title.trim());
-        setSubtitle(subtitle.trim());
+        setSubtitle(draftSubtitle);
         setNotes(notes.trim());
-        setAnswerItemsText(draftAnswerItems.join("\n"));
+        setAnswerItems(draftAnswerItems);
         setVideoInput(normalizedDraftVideoId ?? "");
         setVideoTitle(normalizedDraftVideoTitle ?? "");
         // Sem vídeo principal, o primeiro extra vira o principal ao salvar.
@@ -523,53 +546,95 @@ function ItemDetailForm({
         </div>
 
         <div>
-          <label
-            htmlFor="item-detail-subtitle"
-            className="block font-sans text-xs font-semibold text-ink"
+          <p id="item-detail-answer-type" className="block font-sans text-xs font-semibold text-ink">
+            Tipo de resposta
+          </p>
+          <div
+            role="radiogroup"
+            aria-labelledby="item-detail-answer-type"
+            className="mt-1.5 flex flex-wrap gap-1.5"
           >
-            {CATEGORY_ANSWER_STYLE_COPY[answerStyle].subtitleLabel}
-          </label>
-          <input
-            id="item-detail-subtitle"
-            type="text"
-            disabled={formBusy}
-            value={subtitle}
-            onChange={(event) => {
-              setSubtitle(event.target.value);
-              setSaveError("");
-            }}
-            placeholder={CATEGORY_ANSWER_STYLE_COPY[answerStyle].subtitlePlaceholder || "Ex.: Base avançada com defesa baixa"}
-            className={`${inputClass} mt-1.5`}
-          />
-        </div>
-
-        {showAnswerItems ? (
-          <div>
-            <label
-              htmlFor="item-detail-answer-items"
-              className="block font-sans text-xs font-semibold text-ink"
-            >
-              Resposta com vários itens (opcional)
-            </label>
-            <textarea
-              id="item-detail-answer-items"
-              rows={4}
-              disabled={formBusy}
-              value={answerItemsText}
-              onChange={(event) => {
-                setAnswerItemsText(event.target.value);
-                setSaveError("");
-              }}
-              placeholder={"Um item por linha, na ordem certa. Ex.:\nCortesia\nIntegridade\nPerseverança"}
-              className={`${inputClass} mt-1.5 resize-y leading-relaxed`}
-            />
-            <p className="mt-1 font-sans text-[11px] text-muted">
-              Para respostas como o juramento ou os princípios. No treino viram perguntas de
-              &quot;o que vem depois&quot;, &quot;qual não faz parte&quot; e &quot;coloque na ordem&quot;.
-              {draftAnswerItems.length > 0 ? ` ${draftAnswerItems.length} ${draftAnswerItems.length === 1 ? "item" : "itens"}.` : ""}
-            </p>
+            {answerTypes.map((type) => {
+              const selected = answerType === type;
+              return (
+                <button
+                  key={type}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  disabled={formBusy}
+                  onClick={() => {
+                    setAnswerType(type);
+                    setSaveError("");
+                  }}
+                  className={`min-h-9 rounded-full border px-3.5 font-sans text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ${
+                    selected
+                      ? "border-navy-deep bg-navy-deep text-paper"
+                      : "border-line bg-white text-navy-deep hover:border-navy-light"
+                  }`}
+                >
+                  {answerTypeLabel(type, answerStyle)}
+                </button>
+              );
+            })}
           </div>
-        ) : null}
+
+          {answerType === "single" ? (
+            <div className="mt-3">
+              <label
+                htmlFor="item-detail-subtitle"
+                className="block font-sans text-xs font-semibold text-ink"
+              >
+                {CATEGORY_ANSWER_STYLE_COPY[answerStyle].subtitleLabel.replace(/ \(opcional\)$/, "")}
+              </label>
+              <input
+                id="item-detail-subtitle"
+                type="text"
+                disabled={formBusy}
+                value={subtitle}
+                onChange={(event) => {
+                  setSubtitle(event.target.value);
+                  setSaveError("");
+                }}
+                placeholder={CATEGORY_ANSWER_STYLE_COPY[answerStyle].subtitlePlaceholder || "Ex.: Base avançada com defesa baixa"}
+                className={`${inputClass} mt-1.5`}
+              />
+            </div>
+          ) : null}
+
+          {answerType === "multiple" ? (
+            <div className="mt-3">
+              <label
+                htmlFor="item-detail-answer-items"
+                className="block font-sans text-xs font-semibold text-ink"
+              >
+                Opções da resposta, na ordem certa
+              </label>
+              <div className="mt-1.5">
+                <AnswerChipsInput
+                  id="item-detail-answer-items"
+                  value={answerItems}
+                  onChange={(next) => {
+                    setAnswerItems(next);
+                    setSaveError("");
+                  }}
+                  disabled={formBusy}
+                  inputClassName={inputClass}
+                />
+              </div>
+              <p className="mt-1 font-sans text-[11px] text-muted">
+                Para o juramento, os princípios e listas parecidas. No treino viram perguntas de
+                &quot;o que vem depois&quot;, &quot;qual não faz parte&quot; e &quot;coloque na ordem&quot;.
+              </p>
+            </div>
+          ) : null}
+
+          {answerType === "none" ? (
+            <p className="mt-1.5 font-sans text-[11px] text-muted">
+              Sem resposta, o item aparece no Estudar e o treino usa só o nome e a mídia.
+            </p>
+          ) : null}
+        </div>
 
         <div>
           <label

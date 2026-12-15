@@ -530,19 +530,33 @@ const {
   allocateQuestions,
   buildAssessment,
   classifyKumonGroup,
+  kumonThreshold,
   summarizeAssessment,
 } = loadModule("./study-assessment.ts");
 
-test("classifyKumonGroup segue as regras do spec", () => {
+test("classifyKumonGroup segue as curvas da ficha Kumon", () => {
   const g = (correct, elapsedMs) => classifyKumonGroup({ correct, total: 20, elapsedMs, standardMs: 240000 });
-  assert.equal(g(18, 240000), 1);
-  assert.equal(g(18, 250000), 2);
-  assert.equal(g(15, 100000), 2);
-  assert.equal(g(15, 250000), 3);
-  assert.equal(g(12, 100000), 3);
-  assert.equal(g(11, 100000), 4);
-  assert.equal(g(20, 100000), 1);
-  assert.equal(g(14, 100000), 3);
+  // Rápido: os patamares valem (85% G1, 70% G2, 50% G3).
+  assert.equal(g(20, 60000), 1);
+  assert.equal(g(18, 60000), 1);
+  assert.equal(g(17, 120000), 2);
+  assert.equal(g(16, 60000), 2);
+  assert.equal(g(15, 60000), 2);
+  assert.equal(g(13, 60000), 3);
+  assert.equal(g(11, 60000), 3);
+  assert.equal(g(10, 60000), 4);
+  // No tempo padrão, o G1 pede 100%.
+  assert.equal(g(20, 240000), 1);
+  assert.equal(g(19, 240000), 2);
+  // Passou do tempo padrão: G1 some; passou de 1,5x: G2 some; passou de 2x: só G4.
+  assert.equal(g(20, 250000), 2);
+  assert.equal(g(20, 361000), 3);
+  assert.equal(g(20, 481000), 4);
+  // Mais tempo exige mais acertos no mesmo grupo.
+  assert.equal(g(17, 200000), 2);
+  assert.equal(kumonThreshold(1, 0), 0.85);
+  assert.equal(kumonThreshold(3, 2), 1);
+  assert.equal(kumonThreshold(2, 1.6), Infinity);
   assert.equal(classifyKumonGroup({ correct: 0, total: 0, elapsedMs: 0, standardMs: 0 }), 4);
   assert.deepEqual(Object.keys(KUMON_GROUP_LABELS), ["1", "2", "3", "4"]);
   assert.equal(KUMON_GROUP_LABELS[1], "Pronto para o exame");
