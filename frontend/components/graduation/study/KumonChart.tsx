@@ -5,6 +5,7 @@ type KumonChartProps = {
   total: number;
   elapsedMs: number;
   standardMs: number;
+  className?: string;
 };
 
 const W = 360;
@@ -30,7 +31,7 @@ function formatClock(ms: number): string {
   return `${minutes}:${String(seconds % 60).padStart(2, "0")}`;
 }
 
-export default function KumonChart({ correct, total, elapsedMs, standardMs }: KumonChartProps) {
+export default function KumonChart({ correct, total, elapsedMs, standardMs, className = "h-auto w-full" }: KumonChartProps) {
   const group = classifyKumonGroup({ correct, total, elapsedMs, standardMs });
   const safeTotal = Math.max(1, total);
   const xOf = (ratio: number) => PAD.left + (Math.min(Math.max(ratio, 0), X_MAX_RATIO) / X_MAX_RATIO) * PLOT_W;
@@ -80,7 +81,7 @@ export default function KumonChart({ correct, total, elapsedMs, standardMs }: Ku
       viewBox={`0 0 ${W} ${H}`}
       role="img"
       aria-label={`Ficha de resultado: Grupo ${group}, ${correct} acertos de ${total} em ${formatClock(elapsedMs)}`}
-      className="h-auto w-full"
+      className={className}
     >
       <rect x={xLeft} y={yTop} width={PLOT_W} height={PLOT_H} className="fill-white" fillOpacity={0.03} />
       {curves.map(({ g, area }) => (
