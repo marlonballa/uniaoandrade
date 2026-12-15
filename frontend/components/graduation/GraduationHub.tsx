@@ -7,6 +7,7 @@ import type { GraduationPersistenceMode } from "@/lib/graduation/db";
 import {
   buildCategoryProgressionView,
   buildCumulativeExamView,
+  getItemVideoIds,
 } from "@/lib/graduation/rules";
 import {
   clearStudyChecklist,
@@ -190,7 +191,8 @@ function StudyItemRow({
   const [notesOpen, setNotesOpen] = useState(false);
   const notesPanelId = useId();
   const hasNotes = item.notes.trim().length > 0;
-  const hasVideo = Boolean(item.videoId);
+  const videoIds = getItemVideoIds(item);
+  const hasVideo = videoIds.length > 0;
   const hasImage = Boolean(item.imageUrl);
   const hasActions = hasNotes || hasVideo || hasImage;
 
@@ -279,13 +281,17 @@ function StudyItemRow({
 
           {hasActions ? (
             <div className="mt-3 flex flex-wrap items-center gap-2">
-              {hasVideo && item.videoId ? (
+              {videoIds.map((videoId, index) => (
                 <button
+                  key={videoId}
                   type="button"
                   onClick={() =>
                     onOpenVideo({
-                      videoId: item.videoId as string,
-                      title: item.videoTitle || item.title,
+                      videoId,
+                      title:
+                        index === 0
+                          ? item.videoTitle || item.title
+                          : `${item.title} · vídeo ${index + 1}`,
                     })
                   }
                   className="inline-flex max-w-full items-center gap-2 rounded-full border border-navy/20 bg-navy/5 px-3.5 py-1.5 font-sans text-xs font-semibold text-navy transition-colors hover:border-red hover:bg-red/5 hover:text-red-deep"
@@ -293,9 +299,11 @@ function StudyItemRow({
                   <span className="shrink-0 text-red">
                     <PlayIcon />
                   </span>
-                  <span className="truncate">{videoButtonLabel}</span>
+                  <span className="truncate">
+                    {index === 0 ? videoButtonLabel : `Vídeo ${index + 1}`}
+                  </span>
                 </button>
-              ) : null}
+              ))}
 
               {hasImage && item.imageUrl ? (
                 <button

@@ -174,6 +174,11 @@ function createInMemoryNeonMock(options = {}) {
       return state.missingCumulativeColumn ? [] : [{ column_name: "cumulative" }];
     }
 
+    if (upper.startsWith("ALTER TABLE PUBLIC.GRADUATION_ITEMS")) {
+      state.ddlStatements.push(text);
+      return [];
+    }
+
     if (upper.startsWith("ALTER TABLE PUBLIC.GRADUATION_CATEGORIES")) {
       state.missingCumulativeColumn = false;
       for (const [id, cat] of state.categories.entries()) {
@@ -282,6 +287,7 @@ function createInMemoryNeonMock(options = {}) {
         sort_order,
         archived_at,
         original_order,
+        extra_video_ids,
       ] = values;
 
       if (!Number.isInteger(sort_order) || sort_order < 0) {
@@ -330,6 +336,7 @@ function createInMemoryNeonMock(options = {}) {
         sort_order,
         archived_at,
         original_order,
+        extra_video_ids: extra_video_ids ?? [],
       });
       return [];
     }
@@ -388,6 +395,7 @@ function createInMemoryNeonMock(options = {}) {
         image_url,
         image_alt,
         sort_order,
+        extra_video_ids,
         id,
       ] = values;
       const existing = state.items.get(id);
@@ -403,6 +411,7 @@ function createInMemoryNeonMock(options = {}) {
           image_url,
           image_alt,
           sort_order,
+          extra_video_ids,
         });
       }
       return [];
@@ -564,7 +573,7 @@ test("ensureSchemaAndSeed seeds empty DB atomically with pg_advisory_xact_lock(7
 
   await repo.ensureSchemaAndSeed();
 
-  assert.equal(mock.state.ddlStatements.length, 7);
+  assert.equal(mock.state.ddlStatements.length, 8);
   assert.equal(mock.state.transactions.length, 1);
 
   const seedTx = mock.state.transactions[0];

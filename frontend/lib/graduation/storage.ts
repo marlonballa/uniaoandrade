@@ -74,6 +74,9 @@ function isValidItem(value: unknown): value is GraduationItem {
     typeof value.notes === "string" &&
     isNullableString(value.videoId) &&
     isNullableString(value.videoTitle) &&
+    (value.extraVideoIds === undefined ||
+      (Array.isArray(value.extraVideoIds) &&
+        value.extraVideoIds.every((id) => typeof id === "string"))) &&
     isNullableString(value.imageUrl) &&
     isNullableString(value.imageAlt) &&
     typeof value.order === "number" &&

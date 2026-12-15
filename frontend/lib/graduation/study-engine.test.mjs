@@ -925,3 +925,32 @@ test("name-to-media nunca oferece outro item com o mesmo nome do alvo", () => {
     assert.ok(!ex.options.some((o) => o.media.videoId === "vid-b"), `seed ${seed}`);
   }
 });
+
+test("media-to-name sorteia entre os vídeos do item e evita alternativas com o mesmo vídeo", () => {
+  const pool = buildStudyPool(makeCurriculum(), "verde");
+  const target = pool.find((e) => e.item.title === "Dollyo Chagi");
+  const other = pool.find((e) => e !== target && e.category.id === target.category.id && e.item.videoId);
+  const extra = "ZZZZZZZZZZZ";
+  const multiPool = pool.map((e) => {
+    if (e === target) return { ...e, item: { ...e.item, extraVideoIds: [extra] } };
+    return e;
+  });
+  const multiTarget = multiPool.find((e) => e.item.id === target.item.id);
+  const seen = new Set();
+  for (let seed = 1; seed <= 40; seed += 1) {
+    const ex = buildSingleAnswerExercise("media-to-name", multiTarget, multiPool, createRng(seed));
+    if (ex) seen.add(ex.promptMedia.videoId);
+  }
+  assert.ok(seen.has(target.item.videoId));
+  assert.ok(seen.has(extra));
+
+  // Outro item que também tem o vídeo extra do alvo não pode virar alternativa.
+  const sharedPool = multiPool.map((e) =>
+    e.item.id === other.item.id ? { ...e, item: { ...e.item, extraVideoIds: [extra] } } : e,
+  );
+  const sharedTarget = sharedPool.find((e) => e.item.id === target.item.id);
+  for (let seed = 1; seed <= 20; seed += 1) {
+    const ex = buildSingleAnswerExercise("media-to-name", sharedTarget, sharedPool, createRng(seed));
+    if (ex) assert.ok(!ex.options.some((o) => o.id === other.item.id));
+  }
+});

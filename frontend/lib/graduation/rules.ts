@@ -221,6 +221,58 @@ export function slugifyGraduationName(value: string): string {
     .replace(/^-+|-+$/g, "");
 }
 
+export const MAX_EXTRA_VIDEOS = 10;
+
+/** Todos os vídeos do item, principal primeiro, sem repetição. */
+export function getItemVideoIds(item: Pick<GraduationItem, "videoId" | "extraVideoIds">): string[] {
+  const ids: string[] = [];
+  for (const id of [item.videoId, ...(item.extraVideoIds ?? [])]) {
+    if (id && !ids.includes(id)) {
+      ids.push(id);
+    }
+  }
+  return ids;
+}
+
+function resolveExtraVideoIds(input: readonly string[] | undefined): string[] {
+  const ids: string[] = [];
+  for (const raw of input ?? []) {
+    const trimmed = typeof raw === "string" ? raw.trim() : "";
+    if (!trimmed) {
+      continue;
+    }
+    const id = extractYouTubeVideoId(trimmed);
+    if (!id) {
+      throw new GraduationValidationError(
+        "Link ou código do YouTube inválido em um dos vídeos extras.",
+      );
+    }
+    if (!ids.includes(id)) {
+      ids.push(id);
+    }
+  }
+  if (ids.length > MAX_EXTRA_VIDEOS) {
+    throw new GraduationValidationError(`Use no máximo ${MAX_EXTRA_VIDEOS} vídeos extras por item.`);
+  }
+  return ids;
+}
+
+/** Sem vídeo principal, o primeiro extra assume o lugar dele. */
+function normalizeItemVideos(
+  videoId: string | null,
+  extraVideoIds: string[],
+): { videoId: string | null; extraVideoIds: string[]; promoted: boolean } {
+  if (videoId === null && extraVideoIds.length > 0) {
+    const [first, ...rest] = extraVideoIds;
+    return { videoId: first, extraVideoIds: rest, promoted: true };
+  }
+  return {
+    videoId,
+    extraVideoIds: extraVideoIds.filter((id) => id !== videoId),
+    promoted: false,
+  };
+}
+
 export function extractYouTubeVideoId(input: string): string | null {
   const trimmed = input.trim();
   if (!trimmed) {
@@ -759,6 +811,7 @@ export function createItem(
     notes?: string;
     videoId?: string | null;
     videoTitle?: string | null;
+    extraVideoIds?: string[];
     imageUrl?: string | null;
     imageAlt?: string | null;
   },
@@ -773,7 +826,11 @@ export function createItem(
 
   assertUniqueActiveItemTitle(curriculum.items, input.categoryId, input.beltSlug, title);
 
-  const videoId = resolveVideoIdInput(input.videoId);
+  const videos = normalizeItemVideos(
+    resolveVideoIdInput(input.videoId),
+    resolveExtraVideoIds(input.extraVideoIds),
+  );
+  const videoId = videos.videoId;
   const imageUrl = normalizeOptionalText(input.imageUrl);
   const bucket = getSortedBucketActiveItems(curriculum.items, input.categoryId, input.beltSlug);
 
@@ -785,7 +842,9 @@ export function createItem(
     subtitle: (input.subtitle ?? "").trim(),
     notes: (input.notes ?? "").trim(),
     videoId,
-    videoTitle: videoId === null ? null : normalizeOptionalText(input.videoTitle),
+    videoTitle:
+      videoId === null || videos.promoted ? null : normalizeOptionalText(input.videoTitle),
+    extraVideoIds: videos.extraVideoIds,
     imageUrl,
     imageAlt: imageUrl === null ? null : normalizeOptionalText(input.imageAlt),
     order: bucket.length,
@@ -815,6 +874,7 @@ export function updateItem(
     notes?: string;
     videoId?: string | null;
     videoTitle?: string | null;
+    extraVideoIds?: string[];
     imageUrl?: string | null;
     imageAlt?: string | null;
   },
@@ -843,11 +903,16 @@ export function updateItem(
     itemId,
   );
 
-  const nextVideoId =
-    patch.videoId !== undefined ? resolveVideoIdInput(patch.videoId) : existing.videoId;
+  const nextVideos = normalizeItemVideos(
+    patch.videoId !== undefined ? resolveVideoIdInput(patch.videoId) : existing.videoId,
+    patch.extraVideoIds !== undefined
+      ? resolveExtraVideoIds(patch.extraVideoIds)
+      : [...(existing.extraVideoIds ?? [])],
+  );
+  const nextVideoId = nextVideos.videoId;
   const rawNextVideoTitle =
     patch.videoTitle !== undefined ? normalizeOptionalText(patch.videoTitle) : existing.videoTitle;
-  const nextVideoTitle = nextVideoId === null ? null : rawNextVideoTitle;
+  const nextVideoTitle = nextVideoId === null || nextVideos.promoted ? null : rawNextVideoTitle;
 
   const nextImageUrl =
     patch.imageUrl !== undefined ? normalizeOptionalText(patch.imageUrl) : existing.imageUrl;
@@ -863,6 +928,7 @@ export function updateItem(
     notes: patch.notes !== undefined ? patch.notes.trim() : existing.notes,
     videoId: nextVideoId,
     videoTitle: nextVideoTitle,
+    extraVideoIds: nextVideos.extraVideoIds,
     imageUrl: nextImageUrl,
     imageAlt: nextImageAlt,
   };

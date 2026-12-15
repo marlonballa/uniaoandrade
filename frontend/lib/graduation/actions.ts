@@ -47,6 +47,7 @@ export type GraduationAdminAction =
       notes?: string;
       videoId?: string | null;
       videoTitle?: string | null;
+      extraVideoIds?: string[];
       imageUrl?: string | null;
       imageAlt?: string | null;
     }
@@ -60,6 +61,7 @@ export type GraduationAdminAction =
         notes?: string;
         videoId?: string | null;
         videoTitle?: string | null;
+        extraVideoIds?: string[];
         imageUrl?: string | null;
         imageAlt?: string | null;
       };
@@ -106,6 +108,16 @@ function optionalBoolean(value: unknown, message: string): boolean | undefined {
     throw new GraduationValidationError(message);
   }
   return value;
+}
+
+function optionalStringArray(value: unknown): string[] | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+  if (!Array.isArray(value) || value.length > 50 || value.some((entry) => typeof entry !== "string")) {
+    throw new GraduationValidationError("Lista de vídeos extras inválida.");
+  }
+  return value as string[];
 }
 
 function optionalNullableString(value: unknown, message: string): string | null | undefined {
@@ -273,6 +285,7 @@ export function parseGraduationAdminAction(raw: unknown): GraduationAdminAction 
         notes: optionalString(payload.notes, "Observações inválidas."),
         videoId: optionalNullableString(payload.videoId, "Identificador do vídeo inválido."),
         videoTitle: optionalNullableString(payload.videoTitle, "Título do vídeo inválido."),
+        extraVideoIds: optionalStringArray(payload.extraVideoIds),
         imageUrl: parseOptionalPersistedImageUrl(payload.imageUrl),
         imageAlt: optionalNullableString(payload.imageAlt, "Texto alternativo da imagem inválido."),
       };
@@ -290,6 +303,7 @@ export function parseGraduationAdminAction(raw: unknown): GraduationAdminAction 
         notes?: string;
         videoId?: string | null;
         videoTitle?: string | null;
+        extraVideoIds?: string[];
         imageUrl?: string | null;
         imageAlt?: string | null;
       } = {};
@@ -323,6 +337,9 @@ export function parseGraduationAdminAction(raw: unknown): GraduationAdminAction 
           patchRaw.videoTitle,
           "Título do vídeo inválido.",
         );
+      }
+      if (patchRaw.extraVideoIds !== undefined) {
+        patch.extraVideoIds = optionalStringArray(patchRaw.extraVideoIds);
       }
       if (patchRaw.imageUrl !== undefined) {
         patch.imageUrl = parseOptionalPersistedImageUrl(patchRaw.imageUrl);
@@ -430,6 +447,7 @@ export function applyGraduationAction(
         notes: action.notes,
         videoId: action.videoId,
         videoTitle: action.videoTitle,
+        extraVideoIds: action.extraVideoIds,
         imageUrl: action.imageUrl,
         imageAlt: action.imageAlt,
       }).curriculum;

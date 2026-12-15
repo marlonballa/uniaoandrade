@@ -32,6 +32,8 @@ export type GraduationItem = {
   notes: string;
   videoId: string | null;
   videoTitle: string | null;
+  /** Vídeos adicionais do item, além de `videoId` (o principal). */
+  extraVideoIds?: string[];
   imageUrl: string | null;
   imageAlt: string | null;
   order: number;
