@@ -16,7 +16,16 @@ export function FeedbackSheet({ open, correctLabel, videoId, onContinue }: Feedb
   const [showVideo, setShowVideo] = useState(false);
   const continueCallback = useRef<() => void>(() => {});
 
+  const continued = useRef(false);
+  const [wasOpen, setWasOpen] = useState(open);
+  if (wasOpen !== open) {
+    setWasOpen(open);
+    if (!open) setShowVideo(false);
+  }
+
   const handleContinue = () => {
+    if (continued.current) return;
+    continued.current = true;
     setShowVideo(false);
     onContinue();
   };
@@ -27,9 +36,14 @@ export function FeedbackSheet({ open, correctLabel, videoId, onContinue }: Feedb
 
   useEffect(() => {
     if (!open) return;
+    continued.current = false;
     bodyRef.current?.querySelector<HTMLButtonElement>("[data-continue]")?.focus({ preventScroll: true });
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Enter" || event.repeat) return;
+      if (event.key !== "Enter" || event.repeat || event.defaultPrevented) return;
+      const target = event.target instanceof Element ? event.target : null;
+      const interactive = target?.closest("button, a, input, textarea, select, summary, iframe, [role='button'], [contenteditable]");
+      // Botões/links próprios (vídeo, play) tratam o próprio Enter; só o Continuar ou o corpo da página disparam.
+      if (interactive && !interactive.hasAttribute("data-continue")) return;
       event.preventDefault();
       continueCallback.current();
     };
@@ -46,7 +60,7 @@ export function FeedbackSheet({ open, correctLabel, videoId, onContinue }: Feedb
     >
       <div ref={bodyRef} className="mx-auto grid max-w-[1000px] gap-2.5 lg:grid-cols-[1fr_auto] lg:items-center">
         <div className="min-w-0">
-          <h3 className="font-display text-lg font-black text-[oklch(0.78_0.12_27)]">Quase!</h3>
+          <h3 className="border-l-4 border-red pl-2.5 font-display text-lg font-black text-paper">Quase!</h3>
           <p className="mt-1 break-words text-sm text-white/85">
             Resposta certa: <strong className="font-bold text-white">{correctLabel}</strong>
           </p>

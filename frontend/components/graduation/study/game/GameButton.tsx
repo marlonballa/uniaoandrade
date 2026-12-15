@@ -11,7 +11,7 @@ export type GameButtonProps = {
 } & ButtonHTMLAttributes<HTMLButtonElement>;
 
 const BASE =
-  "relative inline-flex min-h-11 items-center justify-center gap-2 rounded-2xl border-2 font-sans font-bold transition-[transform,box-shadow] duration-75 active:translate-y-1 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-paper disabled:cursor-not-allowed disabled:opacity-60";
+  "relative inline-flex min-h-11 items-center justify-center gap-2 rounded-2xl border-2 font-sans font-bold transition-[transform,box-shadow] duration-75 motion-reduce:transition-none active:translate-y-1 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-paper disabled:cursor-not-allowed disabled:opacity-60";
 
 const SIZE: Record<GameButtonSize, string> = {
   md: "px-[18px] py-4 text-base",

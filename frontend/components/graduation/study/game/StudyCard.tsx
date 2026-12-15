@@ -66,7 +66,7 @@ export function StudyCard({ card, size = "md", className = "", style }: StudyCar
       className={`relative flex shrink-0 flex-col justify-between overflow-hidden rounded-3xl bg-paper text-left text-ink shadow-[0_22px_40px_-12px_rgb(0_0_0/0.7)] ${dims.box} ${className}`.trim()}
     >
       <p className="truncate text-[10px] font-bold uppercase tracking-[0.16em] text-red">{card.categoryName}</p>
-      <div className={`min-h-0 flex-1 overflow-hidden rounded-2xl ${dims.art}`}>{artNode}</div>
+      <div className={`min-h-0 flex-1 overflow-hidden rounded-2xl bg-surface ${dims.art}`}>{artNode}</div>
       <h3 className={`line-clamp-3 break-words font-display font-bold leading-[1.2] ${dims.title}`}>{card.title}</h3>
       <div className="mt-2 flex items-center gap-2 rounded-lg bg-surface px-2 py-1">
         <BeltBadge beltColor={card.beltColor} compact />

@@ -11,13 +11,13 @@ const POSE = [
 export function CardDeck({ cards, className = "" }: { cards: readonly StudyCardInfo[]; className?: string }) {
   const shown = cards.slice(0, 3);
   // A carta do meio (sem giro) fica por cima das duas laterais.
-  const poses = shown.length === 1 ? [POSE[2]] : shown.length === 2 ? [POSE[0], POSE[1]] : [POSE[0], POSE[1], POSE[2]];
+  const poses = shown.length === 1 ? [POSE[2]] : POSE;
   return (
     <div className={`group relative mx-auto my-4 h-[300px] w-full lg:h-[380px] ${className}`.trim()}>
       {shown.map((card, index) => (
         <div
           key={card.itemId}
-          className={`absolute left-1/2 top-1/2 -ml-[98px] -mt-[134px] transition-transform duration-[350ms] ease-[cubic-bezier(0.2,0.9,0.3,1)] ${poses[index]}`}
+          className={`absolute left-1/2 top-1/2 -ml-[98px] -mt-[134px] transition-transform duration-[350ms] ease-[cubic-bezier(0.2,0.9,0.3,1)] motion-reduce:transition-none ${poses[index]}`}
           style={{ zIndex: index + 1 }}
         >
           <StudyCard card={card} size="md" />

@@ -36,7 +36,7 @@ export function GameHud({ progress, onExit, combo, clockMs }: GameHudProps) {
         className="h-4 flex-1 overflow-hidden rounded-full bg-white/15"
       >
         <div
-          className="h-full rounded-full bg-gold transition-[width] duration-[450ms] ease-[cubic-bezier(0.2,0.9,0.3,1)]"
+          className="h-full rounded-full bg-gold transition-[width] duration-[450ms] ease-[cubic-bezier(0.2,0.9,0.3,1)] motion-reduce:transition-none"
           style={{ width: `${percent}%` }}
         />
       </div>
