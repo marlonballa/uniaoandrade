@@ -12,7 +12,7 @@ import { createRng, randomSeed } from "@/lib/graduation/study-random";
 import { buildStudyReport } from "@/lib/graduation/study-report";
 import type { SingleAnswerExercise, StudyAnswer } from "@/lib/graduation/study-types";
 import type { GraduationCurriculum } from "@/lib/graduation/types";
-import AssessmentResult, { formatClock, type MissedItemView } from "./AssessmentResult";
+import AssessmentResult, { type MissedItemView } from "./AssessmentResult";
 import ExerciseRenderer from "./ExerciseRenderer";
 import { focusOnMount, type ExerciseResult } from "./ExerciseShared";
 import { GameButton } from "./game/GameButton";
@@ -222,9 +222,8 @@ export default function AssessmentPlayer({ curriculum, beltSlug, onExit, onTrain
             Perguntas de todas as categorias, com relógio. No fim você vê o seu Grupo, de 1 a 4, como na folha do
             Kumon. As respostas aparecem só no final e errar aqui não trava nada.
           </p>
-          <div className="my-1.5 mb-3.5 grid w-full grid-cols-3 gap-2.5">
+          <div className="my-1.5 mb-3.5 grid w-full grid-cols-2 gap-2.5">
             <Kpi value={String(test.exercises.length)} label="perguntas" />
-            <Kpi value={formatClock(test.standardMs)} label="tempo padrão" />
             <Kpi value="G1" label="meta" />
           </div>
           <div className="grid w-full max-w-[420px] gap-2.5">
@@ -283,7 +282,7 @@ export default function AssessmentPlayer({ curriculum, beltSlug, onExit, onTrain
         />
       ) : null}
       <p className="mx-auto max-w-[640px] px-5 pb-6 pt-2 text-center font-sans text-xs text-white/70">
-        Tempo padrão {formatClock(test.standardMs)}. Se passar, o desafio continua e isso entra no resultado.
+        Acertos e tempo contam para o seu Grupo. Responda com calma, mas sem parar.
       </p>
     </GameShell>
   );

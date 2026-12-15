@@ -8,7 +8,7 @@ type KumonChartProps = {
 };
 
 const W = 340;
-const H = 240;
+const H = 200;
 const PAD = { left: 40, right: 12, top: 14, bottom: 40 };
 const PLOT_W = W - PAD.left - PAD.right;
 const PLOT_H = H - PAD.top - PAD.bottom;
@@ -52,7 +52,6 @@ export default function KumonChart({ correct, total, elapsedMs, standardMs }: Ku
   const labelOnLeft = px > W - 70;
   const labelBelow = py < PAD.top + 22;
 
-  const xTicks = [0, 0.5, 1, 1.5, 2].map((factor) => factor * standardMs);
   const yTicks = [0, 0.5, 1].map((factor) => Math.round(factor * safeTotal));
 
   return (
@@ -88,18 +87,19 @@ export default function KumonChart({ correct, total, elapsedMs, standardMs }: Ku
       />
 
       <g className="fill-white/70 font-sans" fontSize="10" aria-hidden="true">
-        {xTicks.map((ms) => (
-          <text key={ms} x={xOf(ms)} y={yBottom + 14} textAnchor="middle">
-            {formatClock(ms)}
-          </text>
-        ))}
         {yTicks.map((hits) => (
           <text key={hits} x={xLeft - 6} y={yOf(hits) + 3} textAnchor="end">
             {hits}
           </text>
         ))}
+        <text x={(xLeft + xStd) / 2} y={yBottom + 14} textAnchor="middle">
+          no ritmo
+        </text>
+        <text x={(xStd + xRight) / 2} y={yBottom + 14} textAnchor="middle">
+          acima do ritmo
+        </text>
         <text x={xLeft + PLOT_W / 2} y={H - 6} textAnchor="middle">
-          Tempo (min:s) · linha tracejada: tempo padrão
+          Acertos × tempo
         </text>
       </g>
 
